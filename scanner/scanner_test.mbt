@@ -89,3 +89,14 @@ test "grouped bank card with spaces is detected cleanly" {
   assert_eq(findings[0].kind, @scanner.BankCard)
   assert_eq(findings[0].value, "4111 1111 1111 111" + chk)
 }
+
+///|
+test "license plate scan does not consume surrounding whitespace" {
+  let text = "车牌 粤B·12345 停在入口，新能源 沪A·D12345 紧随其后"
+  let findings = @scanner.scan(text)
+  assert_eq(findings.length(), 2)
+  assert_eq(findings[0].kind, @scanner.CnLicensePlate)
+  assert_eq(findings[0].value, "粤B·12345")
+  assert_eq(findings[1].kind, @scanner.CnLicensePlate)
+  assert_eq(findings[1].value, "沪A·D12345")
+}

@@ -81,7 +81,8 @@ pub fn RedactionVault::audit_markdown(self : RedactionVault) -> String {
   buf.write_string("| :-: | :-: | :--- | :-: | :-: | :--- | :--- |\n")
   for i = 0; i < self.all_findings.length(); i = i + 1 {
     let f = self.all_findings[i]
-    let preview = partial_mask(f.kind, f.value)
+    let preview = partial_mask(f.kind, f.value).replace_all(old="|", new="\\|")
+    let detail_safe = f.detail.replace_all(old="|", new="\\|")
     buf.write_string("| ")
     buf.write_string((i + 1).to_string())
     buf.write_string(" | L")
@@ -97,7 +98,7 @@ pub fn RedactionVault::audit_markdown(self : RedactionVault) -> String {
     buf.write_string(" | `")
     buf.write_string(preview)
     buf.write_string("` | ")
-    buf.write_string(f.detail)
+    buf.write_string(detail_safe)
     buf.write_string(" |\n")
   }
   buf.to_string()

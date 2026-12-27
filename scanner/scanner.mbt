@@ -608,12 +608,50 @@ fn try_scan_cn_landline(chars : Array[Char], start : Int32) -> Int32? {
 }
 
 ///|
+fn is_plate_province_start(c : Char) -> Bool {
+  match c {
+    '京'
+    | '津'
+    | '沪'
+    | '渝'
+    | '冀'
+    | '豫'
+    | '云'
+    | '辽'
+    | '黑'
+    | '湘'
+    | '皖'
+    | '鲁'
+    | '新'
+    | '苏'
+    | '浙'
+    | '赣'
+    | '鄂'
+    | '桂'
+    | '甘'
+    | '晋'
+    | '蒙'
+    | '陕'
+    | '吉'
+    | '闽'
+    | '贵'
+    | '粤'
+    | '青'
+    | '藏'
+    | '川'
+    | '宁'
+    | '琼' => true
+    _ => false
+  }
+}
+
+///|
 fn try_scan_license_plate(
   chars : Array[Char],
   start : Int32,
 ) -> (Int32, @finance.CnLicensePlate)? {
   let n = chars.length()
-  if start + 7 > n {
+  if start + 7 > n || !is_plate_province_start(chars[start]) {
     return None
   }
   // Try longest valid form first: 9 (with separator + 8-char NEV), 8, 7
@@ -621,6 +659,10 @@ fn try_scan_license_plate(
   for k = 0; k < lens.length(); k = k + 1 {
     let l = lens[k]
     if start + l <= n && right_boundary_ok(chars, start + l) {
+      let last_ch = chars[start + l - 1]
+      if last_ch == ' ' || last_ch == '-' || last_ch == '·' {
+        continue
+      }
       let raw = String::from_array(chars[start:start + l])
       match @finance.parse_cn_license_plate(raw) {
         Some(plate) => return Some((start + l, plate))
@@ -745,10 +787,11 @@ pub fn scan_with_policy(text : String, policy : ScanPolicy) -> Array[Finding] {
             i,
             i + 18,
             Verified,
-            "GB 11643-1999 | " +
+            "GB 11643-1999 (" +
             info.province_name +
-            " | " +
-            gender_label(info.gender),
+            ", " +
+            gender_label(info.gender) +
+            ")",
           )
         Err(_) => ()
       }
@@ -766,7 +809,11 @@ pub fn scan_with_policy(text : String, policy : ScanPolicy) -> Array[Finding] {
             i,
             i + 18,
             Verified,
-            "GB 32100-2015 | " + info.province_name + " | " + info.category_name,
+            "GB 32100-2015 (" +
+            info.province_name +
+            ", " +
+            info.category_name +
+            ")",
           )
         Err(_) => ()
       }
@@ -779,7 +826,7 @@ pub fn scan_with_policy(text : String, policy : ScanPolicy) -> Array[Finding] {
             i,
             end,
             Verified,
-            "ISO 7812 Luhn | " + network_label(card.network),
+            "ISO 7812 Luhn (" + network_label(card.network) + ")",
           )
         None => ()
       }
@@ -798,7 +845,7 @@ pub fn scan_with_policy(text : String, policy : ScanPolicy) -> Array[Finding] {
             i,
             end,
             Heuristic,
-            "CN Mobile | " + carrier_label(mobile.carrier),
+            "CN Mobile (" + carrier_label(mobile.carrier) + ")",
           )
         None => ()
       }
@@ -817,7 +864,7 @@ pub fn scan_with_policy(text : String, policy : ScanPolicy) -> Array[Finding] {
             i,
             end,
             Heuristic,
-            "CN License Plate | " + plate_kind_label(plate.kind),
+            "CN License Plate (" + plate_kind_label(plate.kind) + ")",
           )
         None => ()
       }
