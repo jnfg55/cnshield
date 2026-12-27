@@ -1,0 +1,118 @@
+///|
+test "reversible LLM prompt redaction and exact round-trip restoration" {
+  let card_body = "622202100111234567"
+  let card = card_body +
+    @finance.compute_luhn_check_digit(card_body).unwrap().to_string()
+  let prompt = "请核对客户身份证11010519491231002X与税号91440300708461136T，联系电话13812345678（再次确认13812345678），打款卡号" +
+    card +
+    "。"
+  let vault = @vault.RedactionVault::new()
+  let red = vault.redact(prompt)
+  assert_eq(red.replaced_count, 5)
+  // Repeated phone number gets the same placeholder (<CN_PHONE_1>)
+  assert_eq(vault.entry_count(), 4)
+  assert_false(red.redacted_text.contains("11010519491231002X"))
+  assert_false(red.redacted_text.contains("91440300708461136T"))
+  assert_false(red.redacted_text.contains("13812345678"))
+  assert_false(red.redacted_text.contains(card))
+  assert_true(red.redacted_text.contains("<CN_ID_1>"))
+  assert_true(red.redacted_text.contains("<CN_USCC_1>"))
+  assert_true(red.redacted_text.contains("<CN_PHONE_1>"))
+  assert_true(red.redacted_text.contains("<BANK_CARD_1>"))
+  // Exact restoration of redacted prompt recovers original byte-for-byte
+  let restored_prompt = vault.restore(red.redacted_text)
+  assert_eq(restored_prompt.restored_text, prompt)
+  assert_eq(restored_prompt.restored_count, 5)
+  assert_eq(restored_prompt.unknown_tokens.length(), 0)
+  // Simulated LLM reply with one hallucinated token <CN_ID_99>
+  let llm_reply = "已通过审核：<CN_ID_1> 税号 <CN_USCC_1>，请联系 <CN_PHONE_1>，异常占位符 <CN_ID_99>。"
+  let restored_reply = vault.restore(llm_reply)
+  assert_eq(restored_reply.restored_count, 3)
+  assert_eq(restored_reply.unknown_tokens, ["<CN_ID_99>"])
+  assert_true(restored_reply.restored_text.contains("11010519491231002X"))
+  assert_true(restored_reply.restored_text.contains("<CN_ID_99>"))
+}
+
+///|
+test "partial mask, category tag, and deterministic hash pseudonym modes" {
+  let text = "ID=11010519491231002X TEL=13812345678 MAIL=alice@example.cn IP=10.20.30.40"
+  // PartialMask
+  let v_mask = @vault.RedactionVault::new(mode=@vault.PartialMask)
+  let r_mask = v_mask.redact(text)
+  assert_eq(
+    r_mask.redacted_text,
+    "ID=110105********002X TEL=138****5678 MAIL=a***@example.cn IP=10.20.*.*",
+  )
+  // CategoryTag
+  let v_tag = @vault.RedactionVault::new(mode=@vault.CategoryTag)
+  let r_tag = v_tag.redact(text)
+  assert_eq(
+    r_tag.redacted_text,
+    "ID=[REDACTED:CN_ID] TEL=[REDACTED:CN_PHONE] MAIL=[REDACTED:EMAIL] IP=[REDACTED:IPV4]",
+  )
+  // HashPseudonym is deterministic with the same salt and distinct across salts
+  let v_h1 = @vault.RedactionVault::new(mode=@vault.HashPseudonym("salt-a"))
+  let v_h2 = @vault.RedactionVault::new(mode=@vault.HashPseudonym("salt-a"))
+  let v_h3 = @vault.RedactionVault::new(mode=@vault.HashPseudonym("salt-b"))
+  let out1 = v_h1.redact("11010519491231002X").redacted_text
+  let out2 = v_h2.redact("11010519491231002X").redacted_text
+  let out3 = v_h3.redact("11010519491231002X").redacted_text
+  assert_eq(out1, out2)
+  assert_not_eq(out1, out3)
+  assert_true(out1.has_prefix("<CN_ID#"))
+}
+
+///|
+test "vault export_json and import_json round-trip across sessions" {
+  let v1 = @vault.RedactionVault::new()
+  let red = v1.redact("联系13812345678，身份证11010519491231002X")
+  let serialized = v1.export_json()
+  let v2 = @vault.RedactionVault::import_json(serialized).unwrap()
+  assert_eq(v2.entry_count(), 2)
+  let restored = v2.restore(red.redacted_text)
+  assert_eq(
+    restored.restored_text,
+    "联系13812345678，身份证11010519491231002X",
+  )
+  assert_true(@vault.RedactionVault::import_json("not json") is Err(_))
+}
+
+///|
+test "structured JSON redaction protects both PII values and sensitive keys" {
+  let payload =
+    #|{"user":{"name":"张三","id":"11010519491231002X","mobile":"13812345678"},"auth":{"db_password":"SuperSecret!2026","api_key":"custom-internal-secret"},"ok":true}
+  let vault = @vault.RedactionVault::new()
+  let cleaned = vault.redact_json(payload).unwrap()
+  // Output must remain valid JSON
+  assert_true(@json.valid(cleaned))
+  assert_false(cleaned.contains("11010519491231002X"))
+  assert_false(cleaned.contains("13812345678"))
+  assert_false(cleaned.contains("SuperSecret!2026"))
+  assert_false(cleaned.contains("custom-internal-secret"))
+  // Non-sensitive fields stay intact
+  assert_true(cleaned.contains("张三"))
+  // Vault can restore the JSON payload cleanly
+  let restored = vault.restore(cleaned)
+  assert_true(restored.restored_text.contains("SuperSecret!2026"))
+  assert_true(restored.restored_text.contains("11010519491231002X"))
+}
+
+///|
+test "zero-leak audit reports never expose raw secrets" {
+  let secret_id = "11010519491231002X"
+  let secret_key = "sk-proj-abc1234567890XYZ98765432"
+  let vault = @vault.RedactionVault::new()
+  let _ = vault.redact("ID=" + secret_id + " KEY=" + secret_key)
+  let summary = vault.audit_summary()
+  assert_eq(summary.total_findings, 2)
+  assert_eq(summary.critical_count, 2)
+  assert_eq(summary.verified_count, 2)
+  let md = vault.audit_markdown()
+  assert_false(md.contains(secret_id))
+  assert_false(md.contains(secret_key))
+  assert_true(md.contains("110105********002X"))
+  let j = vault.audit_json()
+  assert_true(@json.valid(j))
+  assert_false(j.contains(secret_id))
+  assert_false(j.contains(secret_key))
+}

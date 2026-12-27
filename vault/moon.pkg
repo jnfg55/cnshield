@@ -1,0 +1,7 @@
+import {
+  "moonbitlang/core/json",
+  "cnshield/cnshield/cnid",
+  "cnshield/cnshield/uscc",
+  "cnshield/cnshield/finance",
+  "cnshield/cnshield/scanner",
+}

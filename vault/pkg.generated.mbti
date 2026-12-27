@@ -1,0 +1,78 @@
+// Generated file, DON'T EDIT IT
+package "cnshield/cnshield/vault"
+
+import {
+  "cnshield/cnshield/scanner",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn default_sensitive_keys() -> Array[String]
+
+pub fn partial_mask(@scanner.EntityKind, String) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditSummary {
+  total_findings : Int32
+  critical_count : Int32
+  high_count : Int32
+  medium_count : Int32
+  verified_count : Int32
+  heuristic_count : Int32
+  unique_vault_tokens : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RedactMode {
+  ReversibleToken
+  PartialMask
+  CategoryTag
+  HashPseudonym(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RedactResult {
+  redacted_text : String
+  findings : Array[@scanner.Finding]
+  replaced_count : Int32
+}
+
+pub struct RedactionVault {
+  mode : RedactMode
+  policy : @scanner.ScanPolicy
+  // private fields
+}
+pub fn RedactionVault::audit_json(Self) -> String
+pub fn RedactionVault::audit_markdown(Self) -> String
+pub fn RedactionVault::audit_summary(Self) -> AuditSummary
+pub fn RedactionVault::entries(Self) -> Array[VaultEntry]
+pub fn RedactionVault::entry_count(Self) -> Int32
+pub fn RedactionVault::export_json(Self) -> String
+pub fn RedactionVault::findings(Self) -> Array[@scanner.Finding]
+pub fn RedactionVault::import_json(String) -> Result[Self, String]
+pub fn RedactionVault::new(mode? : RedactMode, policy? : @scanner.ScanPolicy) -> Self
+pub fn RedactionVault::redact(Self, String) -> RedactResult
+pub fn RedactionVault::redact_json(Self, String, sensitive_keys? : Array[String], indent? : Int32) -> Result[String, String]
+pub fn RedactionVault::restore(Self, String) -> RestoreResult
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RestoreResult {
+  restored_text : String
+  restored_count : Int32
+  unknown_tokens : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VaultEntry {
+  placeholder : String
+  kind : @scanner.EntityKind
+  original : String
+  masked_preview : String
+}
+
+// Type aliases
+
+// Traits
