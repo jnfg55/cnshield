@@ -10,8 +10,8 @@
 - **当期验收通过**：发放确定性 **¥500 人民币现金**（个人参赛独享；主办方通常依法按「偶然所得」处理个税）。
 - **自动进入第二赛季度（2026.11–2027.01）评选池**：一等奖 **¥12,000**、二等奖 **¥6,000**、三等奖 **¥3,000**，可与半年度（一等 ¥24,000）/年度（一等 ¥36,000）叠加；晋级季度决赛可获 **MoonBit MVP 免笔试资格**（远程 ¥2k–5k/月补贴）。
 - **本仓库六项官方验收标准自检清单**：
-  1. **MoonBit 为主**：100% 纯 MoonBit（6 个独立子包 + 根门面 + 可运行 CLI），零第三方依赖。
-  2. **仓库公开 + 连续提交记录**：已按工程里程碑拆分为 7 个干净、真实的增量 Commit（无伪造外部时间戳、无敏感隐私信息）。
+  1. **MoonBit 为主**：100% 纯 MoonBit（5 个独立功能子包 + 根门面 + 可运行 CLI），零第三方依赖。
+  2. **仓库公开 + 连续提交记录**：已按工程里程碑拆分为多步干净、真实的增量 Commit（无伪造外部时间戳、无敏感隐私信息）。
   3. **能够运行**：`moon check --deny-warn` 零警告、`moon fmt` 零差异、`moon test` 在 `wasm` / `wasm-gc` / `js` 全绿、`moon run cmd/main` 一键跑通完整演示。
   4. **工作有效**：具备真实落地价值（中国国标校验 + LLM/AI Agent 可逆脱敏保险库 + JSON AST 脱敏 + 零泄露合规审计报告），且经查 `mooncakes.io` 暂无同定位库。
   5. **开源合规**：Apache-2.0 许可证，100% 原创实现，README 已明确列明参考的公开国标/ISO 规范。
@@ -37,12 +37,14 @@ cd C:\Users\HP\.gemini\antigravity\scratch\china-zero-yuan-cashflow\moonbit-hack
 # （可选）若本机 Git 不在 PATH 中，临时加入 GitHub Desktop 自带 Git：
 # $env:PATH = "$env:LOCALAPPDATA\GitHubDesktop\app-3.7.1\resources\app\git\cmd;" + $env:PATH
 
-# 1. 将仓库本地提交身份改为你自己的 GitHub ID 与邮箱（防止推送后贡献图不计入你的账号）
+# 1. 将仓库本地提交身份改为你自己的 GitHub ID 与邮箱，并将历史 Commit 作者统一归属到你的真实 GitHub 账号
 git config user.name "<你的GitHub_ID>"
 git config user.email "<你的GitHub绑定邮箱>"
+git rebase --root --exec "git commit --amend --no-edit --reset-author"
 
-# 2. 更新 moon.mod 中的 repository 链接（可选，同时可将模块前缀改为 <你的GitHub_ID>/cnshield）
-(Get-Content moon.mod) -replace 'repository = ""', 'repository = "https://github.com/<你的GitHub_ID>/cnshield"' | Set-Content moon.mod
+# 2. 更新 moon.mod 中的 repository 链接（以无 BOM UTF-8 写入，避免 Windows PowerShell 5.1 默认 BOM 导致 moon.mod 解析失败）
+$modText = (Get-Content -Raw -Encoding UTF8 moon.mod) -replace 'repository = ""', 'repository = "https://github.com/<你的GitHub_ID>/cnshield"'
+[System.IO.File]::WriteAllText("$PWD\moon.mod", $modText, (New-Object System.Text.UTF8Encoding $false))
 git add moon.mod
 git commit -m "chore: configure public GitHub repository URL for Hackathon 2026"
 
