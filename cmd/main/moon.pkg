@@ -1,0 +1,9 @@
+import {
+  "cnshield/cnshield",
+  "cnshield/cnshield/cnid",
+  "cnshield/cnshield/uscc",
+  "cnshield/cnshield/finance",
+  "cnshield/cnshield/vault",
+}
+
+pkgtype(kind: "executable")

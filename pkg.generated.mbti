@@ -1,0 +1,51 @@
+// Generated file, DON'T EDIT IT
+package "cnshield/cnshield"
+
+import {
+  "cnshield/cnshield/cnid",
+  "cnshield/cnshield/finance",
+  "cnshield/cnshield/scanner",
+  "cnshield/cnshield/uscc",
+  "cnshield/cnshield/vault",
+}
+
+// Values
+pub fn is_valid_bank_card(String) -> Bool
+
+pub fn is_valid_id(String) -> Bool
+
+pub fn is_valid_uscc(String) -> Bool
+
+pub fn new_vault(mode? : @vault.RedactMode, policy? : @scanner.ScanPolicy) -> @vault.RedactionVault
+
+pub fn parse_bank_card(String) -> Result[@finance.BankCard, @finance.BankCardError]
+
+pub fn parse_cn_license_plate(String) -> @finance.CnLicensePlate?
+
+pub fn parse_cn_mobile(String) -> @finance.CnMobile?
+
+pub fn parse_id(String) -> Result[@cnid.ResidentId, @cnid.IdError]
+
+pub fn parse_uscc(String) -> Result[@uscc.Uscc, @uscc.UsccError]
+
+pub fn redact_json_once(String, mode? : @vault.RedactMode) -> Result[String, String]
+
+pub fn redact_once(String, mode? : @vault.RedactMode) -> @vault.RedactResult
+
+pub fn rmb_to_upper(Int64) -> String
+
+pub fn scan(String) -> Array[@scanner.Finding]
+
+pub fn scan_with_policy(String, @scanner.ScanPolicy) -> Array[@scanner.Finding]
+
+pub fn upgrade_id_15_to_18(String) -> Result[@cnid.ResidentId, @cnid.IdError]
+
+pub fn upper_to_cents(String) -> Result[Int64, @finance.RmbError]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
