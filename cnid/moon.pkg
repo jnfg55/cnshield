@@ -1,0 +1,2 @@
+// Package cnid implements GB 11643-1999 Chinese Resident Identity Number
+// validation, structured parsing, 15-to-18 digit upgrade, and masking.

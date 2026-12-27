@@ -1,0 +1,61 @@
+// Generated file, DON'T EDIT IT
+package "cnshield/cnshield/cnid"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn compute_check_digit(String) -> Result[Char, IdError]
+
+pub fn days_in_month(Int32, Int32) -> Int32
+
+pub fn is_leap_year(Int32) -> Bool
+
+pub fn is_valid(String) -> Bool
+
+pub fn is_valid_birth_date(Int32, Int32, Int32) -> Bool
+
+pub fn mask(String) -> String
+
+pub fn parse(String) -> Result[ResidentId, IdError]
+
+pub fn province_name(String) -> String?
+
+pub fn upgrade_15_to_18(String) -> Result[ResidentId, IdError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Gender {
+  Male
+  Female
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdError {
+  InvalidLength(Int32)
+  InvalidCharacter(Int32, Char)
+  InvalidProvinceCode(String)
+  InvalidBirthDate(Int32, Int32, Int32)
+  ChecksumMismatch(Char, Char)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResidentId {
+  normalized : String
+  area_code : String
+  province_code : String
+  province_name : String
+  birth_year : Int32
+  birth_month : Int32
+  birth_day : Int32
+  sequence_code : String
+  gender : Gender
+  check_digit : Char
+}
+
+// Type aliases
+
+// Traits
