@@ -1,0 +1,108 @@
+// Generated file, DON'T EDIT IT
+package "cnshield/cnshield/finance"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn compute_luhn_check_digit(String) -> Result[Char, BankCardError]
+
+pub fn detect_card_network(String) -> CardNetwork
+
+pub fn detect_carrier(String) -> MobileCarrier
+
+pub fn is_valid_bank_card(String) -> Bool
+
+pub fn is_valid_cn_landline(String) -> Bool
+
+pub fn is_valid_cn_license_plate(String) -> Bool
+
+pub fn is_valid_cn_mobile(String) -> Bool
+
+pub fn luhn_valid(String) -> Bool
+
+pub fn mask_bank_card(String) -> String
+
+pub fn mask_cn_mobile(String) -> String
+
+pub fn parse_bank_card(String) -> Result[BankCard, BankCardError]
+
+pub fn parse_cn_license_plate(String) -> CnLicensePlate?
+
+pub fn parse_cn_mobile(String) -> CnMobile?
+
+pub fn rmb_to_upper(Int64) -> String
+
+pub fn upper_to_cents(String) -> Result[Int64, RmbError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BankCard {
+  normalized : String
+  network : CardNetwork
+  bin : String
+  last4 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BankCardError {
+  InvalidLength(Int32)
+  InvalidCharacter(Int32, Char)
+  LuhnCheckFailed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CardNetwork {
+  UnionPay
+  Visa
+  Mastercard
+  Amex
+  Jcb
+  Unknown
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CnLicensePlate {
+  normalized : String
+  province_short : Char
+  city_code : Char
+  kind : PlateKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CnMobile {
+  normalized : String
+  prefix : String
+  carrier : MobileCarrier
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MobileCarrier {
+  ChinaMobile
+  ChinaUnicom
+  ChinaTelecom
+  ChinaBroadnet
+  VirtualOrOther
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlateKind {
+  StandardFuel
+  NewEnergySmall
+  NewEnergyLarge
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RmbError {
+  EmptyInput
+  UnexpectedCharacter(Int32, Char)
+  InvalidStructure(String)
+  Overflow
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,3 @@
+// Package finance implements ISO/IEC 7812 Luhn bank card validation & BIN
+// recognition, exact Int64 RMB financial uppercase bidirectional conversion,
+// and Chinese mobile, landline, and license plate validators.
