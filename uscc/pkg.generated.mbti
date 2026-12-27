@@ -1,0 +1,52 @@
+// Generated file, DON'T EDIT IT
+package "cnshield/cnshield/uscc"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn authority_name(Char) -> String?
+
+pub fn category_name(Char, Char) -> String?
+
+pub fn compute_check_char(String) -> Result[Char, UsccError]
+
+pub fn is_valid(String) -> Bool
+
+pub fn is_valid_org_code(String) -> Bool
+
+pub fn mask(String) -> String
+
+pub fn parse(String) -> Result[Uscc, UsccError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Uscc {
+  normalized : String
+  authority_code : Char
+  authority_name : String
+  category_code : Char
+  category_name : String
+  area_code : String
+  province_code : String
+  province_name : String
+  org_code : String
+  check_char : Char
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UsccError {
+  InvalidLength(Int32)
+  InvalidCharacter(Int32, Char)
+  InvalidRegistrationAuthority(Char)
+  InvalidEntityCategory(Char, Char)
+  InvalidProvinceCode(String)
+  ChecksumMismatch(Char, Char)
+}
+
+// Type aliases
+
+// Traits
