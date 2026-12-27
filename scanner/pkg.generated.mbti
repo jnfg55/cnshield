@@ -1,0 +1,92 @@
+// Generated file, DON'T EDIT IT
+package "cnshield/cnshield/scanner"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn confidence_label(Confidence) -> String
+
+pub fn entity_risk(EntityKind) -> RiskLevel
+
+pub fn entity_tag(EntityKind) -> String
+
+pub fn risk_label(RiskLevel) -> String
+
+pub fn scan(String) -> Array[Finding]
+
+pub fn scan_with_policy(String, ScanPolicy) -> Array[Finding]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Confidence {
+  Verified
+  Heuristic
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CustomRule {
+  tag : String
+  prefix : String
+  min_body_len : Int32
+  max_body_len : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EntityKind {
+  CnResidentId
+  CnUscc
+  BankCard
+  CnMobile
+  CnLandline
+  CnLicensePlate
+  Email
+  Ipv4
+  JwtToken
+  ApiSecret
+  Custom(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Finding {
+  kind : EntityKind
+  value : String
+  start_char : Int32
+  end_char : Int32
+  line : Int32
+  column : Int32
+  confidence : Confidence
+  risk : RiskLevel
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RiskLevel {
+  Critical
+  High
+  Medium
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScanPolicy {
+  enable_cn_id : Bool
+  enable_uscc : Bool
+  enable_bank_card : Bool
+  enable_cn_mobile : Bool
+  enable_cn_landline : Bool
+  enable_license_plate : Bool
+  enable_email : Bool
+  enable_ipv4 : Bool
+  enable_jwt : Bool
+  enable_api_secret : Bool
+  allowlist : Array[String]
+  custom_rules : Array[CustomRule]
+}
+pub fn ScanPolicy::default() -> Self
+
+// Type aliases
+
+// Traits
