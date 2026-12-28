@@ -13,6 +13,7 @@ pub(all) enum IdError {
   InvalidLength(Int32)
   InvalidCharacter(Int32, Char)
   InvalidProvinceCode(String)
+  InvalidAreaCode(String)
   InvalidBirthDate(Int32, Int32, Int32)
   ChecksumMismatch(Char, Char)
 }
@@ -172,10 +173,23 @@ pub fn parse(input : String) -> Result[ResidentId, IdError] {
   } else {
     return Err(InvalidCharacter(17, raw_check))
   }
+  let area_code = String::from_array(chars[0:6])
   let province_code = String::from_array([chars[0], chars[1]])
   let prov_name = match province_name(province_code) {
     Some(name) => name
     None => return Err(InvalidProvinceCode(province_code))
+  }
+  // GB 11643-1999 county-level 6-digit address check vs HMT Residence Permits (810000/820000/830000).
+  let is_hmt_prefix = province_code == "81" ||
+    province_code == "82" ||
+    province_code == "83"
+  let suffix4 = String::from_array(chars[2:6])
+  if is_hmt_prefix {
+    if suffix4 != "0000" {
+      return Err(InvalidAreaCode(area_code))
+    }
+  } else if suffix4 == "0000" {
+    return Err(InvalidAreaCode(area_code))
   }
   let year = parse_digits(chars, 6, 4)
   let month = parse_digits(chars, 10, 2)
@@ -187,7 +201,6 @@ pub fn parse(input : String) -> Result[ResidentId, IdError] {
   if actual_check != expected_check {
     return Err(ChecksumMismatch(expected_check, actual_check))
   }
-  let area_code = String::from_array(chars[0:6])
   let sequence_code = String::from_array(chars[14:17])
   let gender_digit = chars[16].to_int() - '0'.to_int()
   let gender = if gender_digit % 2 == 1 { Male } else { Female }

@@ -8,6 +8,7 @@ pub(all) enum UsccError {
   InvalidRegistrationAuthority(Char)
   InvalidEntityCategory(Char, Char)
   InvalidProvinceCode(String)
+  InvalidOrgCode(String)
   ChecksumMismatch(Char, Char)
 }
 
@@ -119,6 +120,8 @@ pub fn category_name(authority : Char, category : Char) -> String? {
     ('5', '1') => Some("社会团体")
     ('5', '2') => Some("民办非企业单位")
     ('5', '3') => Some("基金会")
+    ('5', '4') => Some("村民委员会")
+    ('5', '5') => Some("居民委员会")
     ('5', '9') => Some("其他")
     ('6', '1') => Some("外国旅游部门常驻代表机构")
     ('6', '2') => Some("港澳台地区旅游部门常驻内地代表机构")
@@ -197,15 +200,26 @@ pub fn parse(input : String) -> Result[Uscc, UsccError] {
       return Err(InvalidCharacter(i, chars[i]))
     }
   }
+  let area_code = String::from_array(norm[2:8])
   let prov_code = String::from_array([norm[2], norm[3]])
-  let prov_name = match @cnid.province_name(prov_code) {
-    Some(n) => n
-    None => return Err(InvalidProvinceCode(prov_code))
+  // State Council USCC Scheme: national-level registration authorities use area_code `100000`.
+  let prov_name = if area_code == "100000" {
+    "国家级登记机关"
+  } else {
+    match @cnid.province_name(prov_code) {
+      Some(n) => n
+      None => return Err(InvalidProvinceCode(prov_code))
+    }
   }
+  let org_code = String::from_array(norm[8:17])
   let expected_check = uscc_alphabet[(31 - sum % 31) % 31]
   let actual_check = norm[17]
   if actual_check != expected_check {
     return Err(ChecksumMismatch(expected_check, actual_check))
+  }
+  // GB 32100-2015 §4.2.4: embedded 9-char organization code must also satisfy GB 11714-1997.
+  if !is_valid_org_code(org_code) {
+    return Err(InvalidOrgCode(org_code))
   }
   Ok({
     normalized: String::from_array(norm),
@@ -213,10 +227,10 @@ pub fn parse(input : String) -> Result[Uscc, UsccError] {
     authority_name: auth_name,
     category_code: cat_code,
     category_name: cat_name,
-    area_code: String::from_array(norm[2:8]),
+    area_code,
     province_code: prov_code,
     province_name: prov_name,
-    org_code: String::from_array(norm[8:17]),
+    org_code,
     check_char: actual_check,
   })
 }

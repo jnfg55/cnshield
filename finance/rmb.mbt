@@ -148,9 +148,8 @@ fn rmb_digit_val(c : Char) -> Int32? {
 }
 
 ///|
-fn checked_add_u64(a : UInt64, b : UInt64) -> UInt64? {
-  let max_pos : UInt64 = 9223372036854775807UL
-  if a > max_pos - b {
+fn checked_add_u64_max(a : UInt64, b : UInt64, max_limit : UInt64) -> UInt64? {
+  if a > max_limit || b > max_limit - a {
     None
   } else {
     Some(a + b)
@@ -158,12 +157,11 @@ fn checked_add_u64(a : UInt64, b : UInt64) -> UInt64? {
 }
 
 ///|
-fn checked_mul_u64(a : UInt64, b : UInt64) -> UInt64? {
-  let max_pos : UInt64 = 9223372036854775807UL
+fn checked_mul_u64_max(a : UInt64, b : UInt64, max_limit : UInt64) -> UInt64? {
   if a == 0UL || b == 0UL {
     return Some(0UL)
   }
-  if a > max_pos / b {
+  if a > max_limit / b {
     None
   } else {
     Some(a * b)
@@ -174,6 +172,10 @@ fn checked_mul_u64(a : UInt64, b : UInt64) -> UInt64? {
 /// Parse standard Chinese financial uppercase RMB notation back into exact
 /// cents (`分`, `Int64`). Accepts optional leading `"人民币"` / `"负"`,
 /// `"元"` or `"圆"`, and `"整"` or `"正"`.
+/// Enforces strictly descending small units (`仟 > 佰 > 拾`) within each
+/// 4-digit section, strictly descending large units (`京 > 兆 > 亿 > 万`),
+/// rejects empty yuan segments (`元伍分`) and meaningless trailing zeros
+/// (`壹元贰分零`), and supports the full `Int64` range including `Int64.min_value`.
 pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
   let raw = input.iter().collect()
   let chars : Array[Char] = Array(capacity=raw.length())
@@ -201,15 +203,27 @@ pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
   if idx >= chars.length() {
     return Err(InvalidStructure("missing amount body"))
   }
-  // Parse integer part up to 元/圆 (or whole string if no 元/圆 and ends in 角/分).
+  // Exact unsigned magnitude bound: 2^63 - 1 for non-negative, 2^63 for negative.
+  let max_cents_u : UInt64 = if negative {
+    9223372036854775808UL
+  } else {
+    9223372036854775807UL
+  }
+  let max_yuan_u : UInt64 = max_cents_u / 100UL
+  // Parse integer part up to 元/圆 (or fractional-only like 伍角 / 伍分).
   let mut total_yuan : UInt64 = 0UL
   let mut section_acc : UInt64 = 0UL
   let mut pending_digit : Int32? = None
+  let mut last_small_unit : Int32 = 4 // 3=仟, 2=佰, 1=拾, 0=ones
+  let mut last_large_unit : Int32 = 5 // 4=京, 3=兆, 2=亿, 1=万
   let mut seen_yuan = false
+  let mut seen_int_token = false
+  let mut seen_zero_in_section = false
   let mut jiao_val : Int32 = 0
   let mut fen_val : Int32 = 0
   let mut seen_jiao = false
   let mut seen_fen = false
+  let mut seen_frac_zero = false
   let mut seen_any_value = false
   while idx < chars.length() {
     let c = chars[idx]
@@ -217,17 +231,26 @@ pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
       if idx != chars.length() - 1 {
         return Err(InvalidStructure("整/正 must appear at the end"))
       }
-      if seen_fen {
-        return Err(InvalidStructure("整/正 cannot follow 分"))
+      if seen_fen || seen_frac_zero || pending_digit is Some(_) {
+        return Err(
+          InvalidStructure("整/正 cannot follow 分 or dangling digit"),
+        )
       }
       idx = idx + 1
       break
     }
     if !seen_yuan {
       if c == '元' || c == '圆' {
+        if !seen_int_token {
+          return Err(InvalidStructure("empty yuan section before 元"))
+        }
         match pending_digit {
           Some(d) => {
-            section_acc = match checked_add_u64(section_acc, d.to_uint64()) {
+            if last_small_unit <= 0 {
+              return Err(InvalidStructure("duplicate ones digit"))
+            }
+            section_acc = match
+              checked_add_u64_max(section_acc, d.to_uint64(), max_yuan_u) {
               Some(v) => v
               None => return Err(Overflow)
             }
@@ -235,7 +258,8 @@ pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
           }
           None => ()
         }
-        total_yuan = match checked_add_u64(total_yuan, section_acc) {
+        total_yuan = match
+          checked_add_u64_max(total_yuan, section_acc, max_yuan_u) {
           Some(v) => v
           None => return Err(Overflow)
         }
@@ -245,7 +269,7 @@ pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
         continue
       }
       if c == '角' || c == '分' {
-        if total_yuan > 0UL || section_acc > 0UL {
+        if total_yuan > 0UL || section_acc > 0UL || last_large_unit < 5 {
           return Err(InvalidStructure("missing 元 before 角/分"))
         }
         let d = match pending_digit {
@@ -274,15 +298,18 @@ pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
       match rmb_digit_val(c) {
         Some(d) => {
           seen_any_value = true
+          seen_int_token = true
           if d == 0 {
             if pending_digit is Some(_) {
               return Err(InvalidStructure("unexpected 零 after digit"))
             }
+            seen_zero_in_section = true
           } else {
             if pending_digit is Some(_) {
               return Err(InvalidStructure("adjacent digits without unit"))
             }
             pending_digit = Some(d)
+            seen_zero_in_section = false
           }
           idx = idx + 1
           continue
@@ -291,52 +318,76 @@ pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
       }
       match c {
         '拾' | '十' => {
+          if last_small_unit <= 1 {
+            return Err(InvalidStructure("non-descending or duplicate 拾"))
+          }
           let d = match pending_digit {
             Some(v) => v
             None => 1
           }
           pending_digit = None
           seen_any_value = true
+          seen_int_token = true
+          seen_zero_in_section = false
+          last_small_unit = 1
           section_acc = match
-            checked_add_u64(section_acc, (d * 10).to_uint64()) {
+            checked_add_u64_max(section_acc, (d * 10).to_uint64(), max_yuan_u) {
             Some(v) => v
             None => return Err(Overflow)
           }
         }
         '佰' | '百' => {
+          if last_small_unit <= 2 {
+            return Err(InvalidStructure("non-descending or duplicate 佰"))
+          }
           let d = match pending_digit {
             Some(v) => v
             None => return Err(InvalidStructure("missing digit before 佰"))
           }
           pending_digit = None
+          seen_int_token = true
+          seen_zero_in_section = false
+          last_small_unit = 2
           section_acc = match
-            checked_add_u64(section_acc, (d * 100).to_uint64()) {
+            checked_add_u64_max(section_acc, (d * 100).to_uint64(), max_yuan_u) {
             Some(v) => v
             None => return Err(Overflow)
           }
         }
         '仟' | '千' => {
+          if last_small_unit <= 3 {
+            return Err(InvalidStructure("non-descending or duplicate 仟"))
+          }
           let d = match pending_digit {
             Some(v) => v
             None => return Err(InvalidStructure("missing digit before 仟"))
           }
           pending_digit = None
+          seen_int_token = true
+          seen_zero_in_section = false
+          last_small_unit = 3
           section_acc = match
-            checked_add_u64(section_acc, (d * 1000).to_uint64()) {
+            checked_add_u64_max(section_acc, (d * 1000).to_uint64(), max_yuan_u) {
             Some(v) => v
             None => return Err(Overflow)
           }
         }
         '万' | '萬' | '亿' | '億' | '兆' | '京' => {
-          let mult : UInt64 = match c {
-            '万' | '萬' => 10000UL
-            '亿' | '億' => 100000000UL
-            '兆' => 1000000000000UL
-            _ => 10000000000000000UL
+          let (large_rank, mult) : (Int32, UInt64) = match c {
+            '万' | '萬' => (1, 10000UL)
+            '亿' | '億' => (2, 100000000UL)
+            '兆' => (3, 1000000000000UL)
+            _ => (4, 10000000000000000UL)
+          }
+          if large_rank >= last_large_unit {
+            return Err(
+              InvalidStructure("non-descending or duplicate large unit"),
+            )
           }
           match pending_digit {
             Some(d) => {
-              section_acc = match checked_add_u64(section_acc, d.to_uint64()) {
+              section_acc = match
+                checked_add_u64_max(section_acc, d.to_uint64(), max_yuan_u) {
                 Some(v) => v
                 None => return Err(Overflow)
               }
@@ -347,15 +398,20 @@ pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
           if section_acc == 0UL {
             return Err(InvalidStructure("empty section before large unit"))
           }
-          let scaled = match checked_mul_u64(section_acc, mult) {
+          let scaled = match
+            checked_mul_u64_max(section_acc, mult, max_yuan_u) {
             Some(v) => v
             None => return Err(Overflow)
           }
-          total_yuan = match checked_add_u64(total_yuan, scaled) {
+          total_yuan = match
+            checked_add_u64_max(total_yuan, scaled, max_yuan_u) {
             Some(v) => v
             None => return Err(Overflow)
           }
           section_acc = 0UL
+          last_small_unit = 4
+          last_large_unit = large_rank
+          seen_zero_in_section = false
         }
         _ => return Err(UnexpectedCharacter(idx, c))
       }
@@ -366,14 +422,18 @@ pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
         Some(d) => {
           seen_any_value = true
           if d == 0 {
-            if pending_digit is Some(_) {
+            if pending_digit is Some(_) || seen_fen || seen_frac_zero {
               return Err(InvalidStructure("unexpected 零 in fractional part"))
             }
+            seen_frac_zero = true
           } else {
-            if pending_digit is Some(_) {
-              return Err(InvalidStructure("adjacent fractional digits"))
+            if pending_digit is Some(_) || seen_fen {
+              return Err(
+                InvalidStructure("adjacent or trailing fractional digits"),
+              )
             }
             pending_digit = Some(d)
+            seen_frac_zero = false
           }
           idx = idx + 1
         }
@@ -388,6 +448,7 @@ pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
                 None => return Err(InvalidStructure("missing digit before 角"))
               }
               pending_digit = None
+              seen_frac_zero = false
               jiao_val = d
               seen_jiao = true
               idx = idx + 1
@@ -401,6 +462,7 @@ pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
                 None => return Err(InvalidStructure("missing digit before 分"))
               }
               pending_digit = None
+              seen_frac_zero = false
               fen_val = d
               seen_fen = true
               idx = idx + 1
@@ -410,18 +472,27 @@ pub fn upper_to_cents(input : String) -> Result[Int64, RmbError] {
       }
     }
   }
-  if !seen_any_value || !seen_yuan || pending_digit is Some(_) {
+  let _ = seen_zero_in_section
+  if !seen_any_value || !seen_yuan || pending_digit is Some(_) || seen_frac_zero {
     return Err(InvalidStructure("incomplete RMB amount"))
   }
-  let yuan_cents = match checked_mul_u64(total_yuan, 100UL) {
+  let yuan_cents = match checked_mul_u64_max(total_yuan, 100UL, max_cents_u) {
     Some(v) => v
     None => return Err(Overflow)
   }
   let frac_cents = (jiao_val * 10 + fen_val).to_uint64()
-  let total_cents_u = match checked_add_u64(yuan_cents, frac_cents) {
+  let total_cents_u = match
+    checked_add_u64_max(yuan_cents, frac_cents, max_cents_u) {
     Some(v) => v
     None => return Err(Overflow)
   }
-  let signed = total_cents_u.reinterpret_as_int64()
-  Ok(if negative { 0L - signed } else { signed })
+  if negative {
+    if total_cents_u == 9223372036854775808UL {
+      Ok(-9223372036854775807L - 1L)
+    } else {
+      Ok(0L - total_cents_u.reinterpret_as_int64())
+    }
+  } else {
+    Ok(total_cents_u.reinterpret_as_int64())
+  }
 }

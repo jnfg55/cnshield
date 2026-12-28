@@ -117,10 +117,27 @@ test "China mobile, landline, and license plate validators" {
   assert_eq(p_nev_small.kind, @finance.NewEnergySmall)
   let p_nev_large = @finance.parse_cn_license_plate("沪A12345F").unwrap()
   assert_eq(p_nev_large.kind, @finance.NewEnergyLarge)
-  // Letters I and O are prohibited on Chinese plates
+  // Letters I and O are prohibited on Chinese plates; >2 letters in 5-char serial rejected
   assert_false(@finance.is_valid_cn_license_plate("京AI1234"))
   assert_false(@finance.is_valid_cn_license_plate("京AO1234"))
   assert_false(@finance.is_valid_cn_license_plate("美A12345"))
+  assert_false(@finance.is_valid_cn_license_plate("京ABCDEF"))
+  // MPS expanded NEV series (e.g., Zhengzhou 豫AE)
+  assert_true(@finance.is_valid_cn_license_plate("豫AE12345"))
+  // Leading '+' requires full +86 country code; all-zero card rejected by business parser
+  assert_false(@finance.is_valid_cn_mobile("+13812345678"))
+  assert_false(@finance.is_valid_bank_card("0000000000000000"))
+}
+
+///|
+test "RMB Int64 min_value round-trip and malformed unit order rejection" {
+  let min_v = -9223372036854775807L - 1L
+  assert_eq(@finance.upper_to_cents(@finance.rmb_to_upper(min_v)), Ok(min_v))
+  assert_true(@finance.upper_to_cents("壹佰贰佰元整") is Err(_))
+  assert_true(@finance.upper_to_cents("壹万贰万元整") is Err(_))
+  assert_true(@finance.upper_to_cents("壹拾贰佰元整") is Err(_))
+  assert_true(@finance.upper_to_cents("元伍分") is Err(_))
+  assert_true(@finance.upper_to_cents("壹元贰分零") is Err(_))
 }
 
 ///|
@@ -131,9 +148,12 @@ test "20-digit digitalized e-invoice (数电票) parser, validator, and masker" 
   assert_eq(inv.province_code, "44")
   assert_eq(inv.province_name, "广东省")
   assert_eq(inv.channel, @finance.ElectronicPlatform)
-  assert_eq(inv.feature_code, '0')
-  assert_eq(inv.sequence, "00000123456789")
+  // Per STA Announcement No. 11 (2024) Art. 4: digits 6..20 (15 digits) are sequence
+  assert_eq(inv.sequence, "000000123456789")
   assert_eq(@finance.mask_invoice_no(inv.normalized), "244420**********6789")
+  // Leading 1 in 15-digit sequence is non-zero (must not report ZeroSequence)
+  let non_zero = @finance.parse_digital_invoice("24442100000000000000").unwrap()
+  assert_eq(non_zero.sequence, "100000000000000")
   // Transport e-ticket & paper digital channels
   let rail = @finance.parse_digital_invoice("26119000000000088888").unwrap()
   assert_eq(rail.year, 2026)
@@ -171,11 +191,22 @@ test "legacy 10-digit and 12-digit VAT invoice codes and 8-digit serials" {
   assert_eq(e_gen.year, 2023)
   assert_eq(e_gen.kind, @finance.ElectronicGeneral12)
   assert_eq(@finance.mask_invoice_no("044032300111"), "0440******11")
-  let e_spec = @finance.parse_vat_invoice_code("011002200112").unwrap()
-  assert_eq(e_spec.province_name, "北京市")
-  assert_eq(e_spec.kind, @finance.ElectronicSpecial12)
-  let toll = @finance.parse_vat_invoice_code("031002100113").unwrap()
+  // STA official suffixes: 11=电子普票, 12=通行费电子普票, 13=电子专票, 04/05=纸质普票
+  let toll = @finance.parse_vat_invoice_code("011002200112").unwrap()
+  assert_eq(toll.province_name, "北京市")
   assert_eq(toll.kind, @finance.ElectronicToll12)
+  let e_spec = @finance.parse_vat_invoice_code("031002100113").unwrap()
+  assert_eq(e_spec.kind, @finance.ElectronicSpecial12)
+  let paper = @finance.parse_vat_invoice_code("044032300104").unwrap()
+  assert_eq(paper.kind, @finance.PaperGeneral12)
+  assert_eq(
+    @finance.parse_vat_invoice_code("044032300199"),
+    Err(@finance.InvalidVatKind("99")),
+  )
+  // 10-digit legacy codes including 1995 edition (国税函发〔1995〕18 号)
+  let spec95 = @finance.parse_vat_invoice_code("1301951141").unwrap()
+  assert_eq(spec95.year, 1995)
+  assert_eq(spec95.province_name, "河北省")
   let spec10 = @finance.parse_vat_invoice_code("1100214130").unwrap()
   assert_eq(spec10.length, 10)
   assert_eq(spec10.province_code, "11")
@@ -185,8 +216,8 @@ test "legacy 10-digit and 12-digit VAT invoice codes and 8-digit serials" {
   assert_eq(@finance.mask_invoice_no("1100214130"), "1100****30")
   // Reject bad prefix / province / length
   assert_eq(
-    @finance.parse_vat_invoice_code("944032300111"),
-    Err(@finance.InvalidPrefix('9')),
+    @finance.parse_vat_invoice_code("144032300111"),
+    Err(@finance.InvalidPrefix('1')),
   )
   assert_eq(
     @finance.parse_vat_invoice_code("099032300111"),

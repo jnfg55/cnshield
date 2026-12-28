@@ -38,6 +38,7 @@ pub(all) enum IdError {
   InvalidLength(Int32)
   InvalidCharacter(Int32, Char)
   InvalidProvinceCode(String)
+  InvalidAreaCode(String)
   InvalidBirthDate(Int32, Int32, Int32)
   ChecksumMismatch(Char, Char)
 }

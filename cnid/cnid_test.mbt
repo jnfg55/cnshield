@@ -81,6 +81,18 @@ test "reject invalid length, characters, province, and checksum" {
     @cnid.parse("110105194912310029"),
     Err(@cnid.ChecksumMismatch('X', '9')),
   )
+  // Provincial aggregate code 110000 rejected; HMT 810000 accepted while 810101 rejected
+  assert_eq(
+    @cnid.parse("110000200001010019"),
+    Err(@cnid.InvalidAreaCode("110000")),
+  )
+  let hmt_chk = @cnid.compute_check_digit("81000019900101001").unwrap()
+  assert_true(@cnid.is_valid("81000019900101001" + hmt_chk.to_string()))
+  let bad_hmt = @cnid.compute_check_digit("81010119900101001").unwrap()
+  assert_eq(
+    @cnid.parse("81010119900101001" + bad_hmt.to_string()),
+    Err(@cnid.InvalidAreaCode("810101")),
+  )
 }
 
 ///|

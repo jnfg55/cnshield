@@ -110,13 +110,18 @@ pub fn detect_carrier(prefix3 : String) -> MobileCarrier {
 
 ///|
 /// Validate and parse a Mainland China 11-digit mobile number (accepts optional
-/// `+86` / `86` prefix and spaces/hyphens).
+/// `+86` / `86` country prefix and spaces/hyphens). When a leading `'+'` is
+/// present, it must be immediately followed by `"86"`.
 pub fn parse_cn_mobile(input : String) -> CnMobile? {
   let raw = input.iter().collect()
+  let has_plus = raw.length() > 0 && raw[0] == '+'
   let digits : Array[Char] = Array(capacity=14)
   for i = 0; i < raw.length(); i = i + 1 {
     let c = raw[i]
-    if c == ' ' || c == '-' || (c == '+' && i == 0) {
+    if c == ' ' || c == '-' {
+      continue
+    }
+    if c == '+' && i == 0 {
       continue
     }
     if !is_ascii_digit(c) {
@@ -124,7 +129,13 @@ pub fn parse_cn_mobile(input : String) -> CnMobile? {
     }
     digits.push(c)
   }
-  let start = if digits.length() == 13 && digits[0] == '8' && digits[1] == '6' {
+  let start = if has_plus {
+    if digits.length() == 13 && digits[0] == '8' && digits[1] == '6' {
+      2
+    } else {
+      return None
+    }
+  } else if digits.length() == 13 && digits[0] == '8' && digits[1] == '6' {
     2
   } else if digits.length() == 11 {
     0
@@ -270,8 +281,19 @@ fn is_plate_alnum(c : Char) -> Bool {
 }
 
 ///|
+fn is_nev_type_letter(c : Char) -> Bool {
+  // GA 36-2018 + MPS expanded NEV series (e.g., Zhengzhou 豫AE):
+  // Pure electric: D, A, B, C, E; Plug-in hybrid: F, G, H, J, K.
+  match c {
+    'D' | 'A' | 'B' | 'C' | 'E' | 'F' | 'G' | 'H' | 'J' | 'K' => true
+    _ => false
+  }
+}
+
+///|
 /// Validate and parse a Mainland China civilian vehicle license plate
-/// (both 7-character fuel plates and 8-character New Energy Vehicle plates).
+/// (both 7-character fuel plates with GA 36 letter-count constraint and
+/// 8-character New Energy Vehicle plates including MPS expanded letters).
 pub fn parse_cn_license_plate(input : String) -> CnLicensePlate? {
   let raw = input.iter().collect()
   let chars : Array[Char] = Array(capacity=8)
@@ -290,20 +312,30 @@ pub fn parse_cn_license_plate(input : String) -> CnLicensePlate? {
     return None
   }
   if n == 7 {
-    // 5 alphanumeric chars (no I/O), final char may also be 挂/学/警/港/澳
+    // 5 alphanumeric chars (no I/O); final char may also be 挂/学/警/港/澳.
+    // Standard civilian plates allow at most 2 letters in the 5-char serial.
+    let mut letter_count = 0
     for i = 2; i < 6; i = i + 1 {
       if !is_plate_alnum(chars[i]) {
         return None
       }
+      if is_plate_letter(chars[i]) {
+        letter_count = letter_count + 1
+      }
     }
     let last = chars[6]
-    let valid_last = is_plate_alnum(last) ||
-      last == '挂' ||
+    let is_special_suffix = last == '挂' ||
       last == '学' ||
       last == '警' ||
       last == '港' ||
       last == '澳'
-    if !valid_last {
+    if !is_plate_alnum(last) && !is_special_suffix {
+      return None
+    }
+    if is_plate_letter(last) {
+      letter_count = letter_count + 1
+    }
+    if letter_count > 2 {
       return None
     }
     Some({
@@ -313,8 +345,8 @@ pub fn parse_cn_license_plate(input : String) -> CnLicensePlate? {
       kind: StandardFuel,
     })
   } else {
-    // 8-char NEV plate: small NEV [DF][alnum][digit x4], large NEV [digit x5][DF]
-    let is_small_nev = (chars[2] == 'D' || chars[2] == 'F') &&
+    // 8-char NEV plate: small NEV [NEV-letter][alnum][digit x4], large NEV [digit x5][NEV-letter]
+    let is_small_nev = is_nev_type_letter(chars[2]) &&
       is_plate_alnum(chars[3]) &&
       is_ascii_digit(chars[4]) &&
       is_ascii_digit(chars[5]) &&
@@ -325,7 +357,7 @@ pub fn parse_cn_license_plate(input : String) -> CnLicensePlate? {
       is_ascii_digit(chars[4]) &&
       is_ascii_digit(chars[5]) &&
       is_ascii_digit(chars[6]) &&
-      (chars[7] == 'D' || chars[7] == 'F')
+      is_nev_type_letter(chars[7])
     if is_small_nev {
       Some({
         normalized: String::from_array(chars),

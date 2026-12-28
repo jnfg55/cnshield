@@ -44,6 +44,7 @@ pub(all) enum UsccError {
   InvalidRegistrationAuthority(Char)
   InvalidEntityCategory(Char, Char)
   InvalidProvinceCode(String)
+  InvalidOrgCode(String)
   ChecksumMismatch(Char, Char)
 }
 

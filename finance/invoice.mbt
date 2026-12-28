@@ -1,16 +1,21 @@
 ///|
 /// Issuance channel encoded in the 5th digit of a 20-digit Chinese
 /// Fully Digitalized Electronic Invoice (数电票).
+/// Per STA Announcement No. 11 (2024) and Railway E-Ticket notices, known
+/// channel digits are classified while preserving the raw channel character
+/// for forward compatibility with future STA assignments.
 #derive(Eq, Debug)
 pub(all) enum DigitalInvoiceChannel {
   /// `2` — 电子发票服务平台 (standard fully digitalized e-invoice)
   ElectronicPlatform
-  /// `1` — 增值税发票管理系统协同通道
+  /// `1` — 增值税发票管理系统 / 协同通道
   TaxControlSystem
-  /// `7` — 税务机关代开 / 纸质数电通道
+  /// `7` — 税务机关代开 / 特定业务通道
   TaxAuthorityIssued
   /// `9` — 铁路 / 民航电子客票数电通道
   TransportEticket
+  /// Any other digit assigned in future STA rules (raw digit preserved).
+  OtherChannel(Char)
 }
 
 ///|
@@ -24,39 +29,56 @@ pub(all) enum InvoiceError {
   InvalidChannel(Char)
   ZeroSequence
   InvalidPrefix(Char)
+  InvalidVatKind(String)
 }
 
 ///|
 /// Parsed 20-digit Chinese Fully Digitalized E-Invoice number (数电票号码).
+/// Per STA Announcement No. 11 (2024) Art. 4:
+/// - digits 1–2: issuance year (2-digit)
+/// - digits 3–4: provincial tax bureau regional code
+/// - digit 5: issuance channel / source code
+/// - digits 6–20: 15-digit sequential number (`digits[5:20]`)
 #derive(Eq, Debug)
 pub(all) struct DigitalInvoice {
   normalized : String
   year : Int32
   province_code : String
   province_name : String
+  channel_code : Char
   channel : DigitalInvoiceChannel
-  feature_code : Char
   sequence : String
 }
 
 ///|
 /// Category inferred from a legacy 10-digit or 12-digit Chinese VAT invoice code.
+/// Per STA notices on 12-digit VAT codes (leading digit `'0'`):
+/// - suffix `"11"`: 增值税电子普通发票
+/// - suffix `"12"`: 收费公路通行费增值税电子普通发票
+/// - suffix `"13"`: 增值税电子专用发票
+/// - suffix `"04"` / `"05"`: 纸质增值税普通发票（折叠票二联/五联）
+/// - suffix `"06"` / `"07"`: 增值税普通发票（卷票）
 #derive(Eq, Debug)
 pub(all) enum VatInvoiceKind {
   /// 10-digit VAT special / legacy general invoice code
   LegacySpecial10
   /// 12-digit VAT electronic general invoice (suffix `11`)
   ElectronicGeneral12
-  /// 12-digit VAT electronic special invoice (suffix `12`)
-  ElectronicSpecial12
-  /// 12-digit VAT electronic toll invoice (suffix `13`)
+  /// 12-digit VAT electronic toll invoice (suffix `12`)
   ElectronicToll12
-  /// 12-digit paper VAT general / roll invoice
+  /// 12-digit VAT electronic special invoice (suffix `13`)
+  ElectronicSpecial12
+  /// 12-digit paper VAT general invoice (suffix `04` or `05`)
   PaperGeneral12
+  /// 12-digit roll VAT general invoice (suffix `06` or `07`)
+  RollGeneral12
 }
 
 ///|
 /// Parsed 10-digit or 12-digit Chinese VAT invoice code (增值税发票代码).
+/// Note: `year` is the invoice **edition / plate year (制版年度)** encoded in
+/// the code, not necessarily the issuance date. Format validation does not
+/// verify tax-bureau authenticity.
 #derive(Eq, Debug)
 pub(all) struct VatInvoiceCode {
   normalized : String
@@ -132,6 +154,8 @@ fn two_digits_to_int(a : Char, b : Char) -> Int32 {
 ///|
 /// Validate and parse a 20-digit Chinese Fully Digitalized E-Invoice number
 /// (数电票号码). Accepts optional spaces or hyphens.
+/// Per STA Announcement No. 11 (2024) Art. 4, digits 6–20 (`digits[5:20]`) form
+/// the 15-digit sequential number (rejecting an all-zero sequence).
 pub fn parse_digital_invoice(
   input : String,
 ) -> Result[DigitalInvoice, InvoiceError] {
@@ -152,16 +176,17 @@ pub fn parse_digital_invoice(
     Some(name) => name
     None => return Err(InvalidProvinceCode(province_code))
   }
-  let channel = match digits[4] {
+  let channel_code = digits[4]
+  let channel = match channel_code {
     '2' => ElectronicPlatform
     '1' => TaxControlSystem
     '7' => TaxAuthorityIssued
     '9' => TransportEticket
     other => return Err(InvalidChannel(other))
   }
-  let feature_code = digits[5]
+  // STA Announcement No. 11 (2024) Art. 4: digits 6..20 (indices 5..19) are the 15-digit sequence.
   let mut all_zero = true
-  for i = 6; i < 20; i = i + 1 {
+  for i = 5; i < 20; i = i + 1 {
     if digits[i] != '0' {
       all_zero = false
       break
@@ -171,14 +196,14 @@ pub fn parse_digital_invoice(
     return Err(ZeroSequence)
   }
   let normalized = String::from_array(digits)
-  let sequence = String::from_array(digits[6:20])
+  let sequence = String::from_array(digits[5:20])
   Ok({
     normalized,
     year: 2000 + yy,
     province_code,
     province_name,
+    channel_code,
     channel,
-    feature_code,
     sequence,
   })
 }
@@ -192,6 +217,12 @@ pub fn is_valid_digital_invoice(input : String) -> Bool {
 ///|
 /// Validate and parse a legacy 10-digit or 12-digit Chinese VAT invoice code
 /// (增值税发票代码).
+/// - 10-digit codes (国税函发〔1995〕18 号): `yy >= 94` maps to `1900 + yy`,
+///   `yy <= 49` maps to `2000 + yy`.
+/// - 12-digit VAT codes: leading digit must be `'0'` for verified STA VAT
+///   invoice kinds (`11` electronic general, `12` electronic toll, `13`
+///   electronic special, `04`/`05` paper general, `06`/`07` roll general);
+///   unrecognized suffixes return `Err(InvalidVatKind)`.
 pub fn parse_vat_invoice_code(
   input : String,
 ) -> Result[VatInvoiceCode, InvoiceError] {
@@ -210,16 +241,23 @@ pub fn parse_vat_invoice_code(
       None => return Err(InvalidProvinceCode(province_code))
     }
     let yy = two_digits_to_int(digits[4], digits[5])
+    let edition_year = if yy >= 94 && yy <= 99 {
+      1900 + yy
+    } else if yy >= 0 && yy <= 49 {
+      2000 + yy
+    } else {
+      return Err(InvalidYear(1900 + yy))
+    }
     Ok({
       normalized: String::from_array(digits),
       length: 10,
       province_code,
       province_name,
-      year: 2000 + yy,
+      year: edition_year,
       kind: LegacySpecial10,
     })
   } else {
-    if digits[0] != '0' && digits[0] != '1' {
+    if digits[0] != '0' {
       return Err(InvalidPrefix(digits[0]))
     }
     let province_code = String::from_array([digits[1], digits[2]])
@@ -231,9 +269,11 @@ pub fn parse_vat_invoice_code(
     let suffix = String::from_array([digits[10], digits[11]])
     let kind = match suffix {
       "11" => ElectronicGeneral12
-      "12" => ElectronicSpecial12
-      "13" => ElectronicToll12
-      _ => PaperGeneral12
+      "12" => ElectronicToll12
+      "13" => ElectronicSpecial12
+      "04" | "05" => PaperGeneral12
+      "06" | "07" => RollGeneral12
+      other => return Err(InvalidVatKind(other))
     }
     Ok({
       normalized: String::from_array(digits),
@@ -248,7 +288,7 @@ pub fn parse_vat_invoice_code(
 
 ///|
 /// Return `true` when `input` is a valid 8-digit legacy VAT invoice serial number
-/// (non-zero).
+/// (non-zero; format check only).
 pub fn is_valid_vat_invoice_no(input : String) -> Bool {
   match strip_invoice_separators(input) {
     Ok(digits) => {

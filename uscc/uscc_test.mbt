@@ -80,18 +80,29 @@ test "reject invalid length, authority, category, province, and checksum" {
 
 ///|
 test "compute check char for non-enterprise entities (social org, public institution)" {
-  // 51 = 民政 社会团体, 12 = 机构编制 事业单位
-  let body1 = "51110000500001234"
+  // 51 = 民政 社会团体, 12 = 机构编制 事业单位 (both with valid GB 11714 org codes)
+  let body1 = "51110000500001237"
   let c1 = @uscc.compute_check_char(body1).unwrap()
   let parsed1 = @uscc.parse(body1 + c1.to_string()).unwrap()
   assert_eq(parsed1.authority_name, "民政")
   assert_eq(parsed1.category_name, "社会团体")
-  let body2 = "12310000425001234"
+  let body2 = "12310000425001236"
   let c2 = @uscc.compute_check_char(body2).unwrap()
   let parsed2 = @uscc.parse(body2 + c2.to_string()).unwrap()
   assert_eq(parsed2.authority_name, "机构编制")
   assert_eq(parsed2.category_name, "事业单位")
   assert_eq(parsed2.province_name, "上海市")
+  // National-level 100000 authority (ICBC public record) & MCA 54/55 village/community committees
+  let national = @uscc.parse("91100000100003962T").unwrap()
+  assert_eq(national.area_code, "100000")
+  assert_eq(national.province_name, "国家级登记机关")
+  assert_eq(@uscc.category_name('5', '4'), Some("村民委员会"))
+  assert_eq(@uscc.category_name('5', '5'), Some("居民委员会"))
+  // Reject USCC whose outer MOD-31 passes but embedded GB 11714 org code fails
+  assert_eq(
+    @uscc.parse("91440300708461137X"),
+    Err(@uscc.InvalidOrgCode("708461137")),
+  )
 }
 
 ///|

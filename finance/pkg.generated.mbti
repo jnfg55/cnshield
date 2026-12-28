@@ -62,6 +62,7 @@ pub(all) enum BankCardError {
   InvalidLength(Int32)
   InvalidCharacter(Int32, Char)
   LuhnCheckFailed
+  DegenerateDigits
 }
 
 #derive(Eq, @debug.Debug)
@@ -95,8 +96,8 @@ pub(all) struct DigitalInvoice {
   year : Int32
   province_code : String
   province_name : String
+  channel_code : Char
   channel : DigitalInvoiceChannel
-  feature_code : Char
   sequence : String
 }
 
@@ -106,6 +107,7 @@ pub(all) enum DigitalInvoiceChannel {
   TaxControlSystem
   TaxAuthorityIssued
   TransportEticket
+  OtherChannel(Char)
 }
 
 #derive(Eq, @debug.Debug)
@@ -117,6 +119,7 @@ pub(all) enum InvoiceError {
   InvalidChannel(Char)
   ZeroSequence
   InvalidPrefix(Char)
+  InvalidVatKind(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -157,9 +160,10 @@ pub(all) struct VatInvoiceCode {
 pub(all) enum VatInvoiceKind {
   LegacySpecial10
   ElectronicGeneral12
-  ElectronicSpecial12
   ElectronicToll12
+  ElectronicSpecial12
   PaperGeneral12
+  RollGeneral12
 }
 
 // Type aliases

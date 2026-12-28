@@ -17,6 +17,7 @@ pub(all) enum BankCardError {
   InvalidLength(Int32)
   InvalidCharacter(Int32, Char)
   LuhnCheckFailed
+  DegenerateDigits
 }
 
 ///|
@@ -152,6 +153,18 @@ pub fn parse_bank_card(input : String) -> Result[BankCard, BankCardError] {
   let n = digits.length()
   if n < 13 || n > 19 {
     return Err(InvalidLength(n))
+  }
+  // Reject degenerate all-identical digit strings (e.g. 0000000000000000) in
+  // business validation while keeping pure `luhn_valid` strictly ISO 7812.
+  let mut all_same = true
+  for i = 1; i < n; i = i + 1 {
+    if digits[i] != digits[0] {
+      all_same = false
+      break
+    }
+  }
+  if all_same {
+    return Err(DegenerateDigits)
   }
   let normalized = String::from_array(digits)
   if !luhn_valid(normalized) {
