@@ -1,5 +1,6 @@
 # CNShield (`cnshield/cnshield`)
 
+[![CI](https://github.com/jnfg55/cnshield/actions/workflows/ci.yml/badge.svg)](https://github.com/jnfg55/cnshield/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
 [![MoonBit](https://img.shields.io/badge/MoonBit-1.0--rc3-purple.svg)](https://www.moonbitlang.com/)
 [![Targets](https://img.shields.io/badge/Targets-wasm%20%7C%20wasm--gc%20%7C%20js%20%7C%20native-brightgreen.svg)](#multi-target-support)
@@ -49,9 +50,9 @@ flowchart TD
 | :--- | :--- | :--- |
 | **`cnid`** | **GB 11643-1999** 公民身份号码、**GB/T 2260** 34 个省级行政区划、一代 15 位身份证升 18 位（含公安部 `996–999` 百岁老人规则） | ISO 7064:1983 MOD 11-2 加权校验 + 精确公历闰年（含世纪闰年）日期校验 |
 | **`uscc`** | **GB 32100-2015** 统一社会信用代码（12 类登记管理部门 + 细分机构类别解析）、**GB 11714-1997** 9 位组织机构代码 | Base-31 排除 `I/O/Z/S/V` 字符集 + MOD 31 校验 + GB 11714 MOD 11 校验 |
-| **`finance`** | **ISO/IEC 7812** 银行卡号 + BIN 卡组织识别（银联/Visa/Mastercard/Amex/JCB）；**PBOC 人民币财务大写双向精确转换**（`Int64` 分整数无浮点误差）；中国手机号（含移动/联通/电信/广电运营商识别）、区号固话、普通7位与新能源8位车牌 | Luhn Mod-10 + 全零/同数字过滤 + `rmb_to_upper` ↔ `upper_to_cents` 双向可逆验证 |
+| **`finance`** | **ISO/IEC 7812** 银行卡号 + BIN 卡组织识别（银联/Visa/Mastercard/Amex/JCB）；**PBOC 人民币财务大写双向精确转换**（`Int64` 分整数无浮点误差）；**国家税务总局 20 位全电发票（数电票）与 10/12 位增值税发票代码解析校验**；中国手机号（含运营商识别）、区号固话、普通7位与新能源8位车牌 | Luhn Mod-10 + `rmb_to_upper` ↔ `upper_to_cents` 双向可逆验证 + 省级税局与开具通道结构化校验 |
 | **`scanner`** | 零正则依赖、线性扫描 **11 类敏感实体**（身份证、税号/USCC、银行卡、手机号、固话、车牌、邮箱、IPv4、JWT、OpenAI/Anthropic/GitHub/AWS/阿里云/腾讯云/Slack 密钥、用户自定义前缀规则） | 词边界守卫 + 校验和置信度分级（`Verified` / `Heuristic`）+ 最长高优无重叠消歧 + 精确 `Line:Col` 定位 |
-| **`vault`** | **4 种脱敏模式**（`ReversibleToken` / `PartialMask` / `CategoryTag` / `HashPseudonym`）、跨轮次同实体一致占位符、JSON 持久化导入导出、**结构化 JSON AST 递归脱敏**（含敏感字段键名自动拦截）、**零泄露合规审计报告**（Markdown & JSON） | 还原阶段自动检测 LLM 幻觉占位符（`unknown_tokens`）；审计报告严禁输出原文 |
+| **`vault`** | **4 种脱敏模式**（`ReversibleToken` / `PartialMask` / `CategoryTag` / `HashPseudonym`）、**多轮对话批量一致脱敏/还原**（`redact_messages` / `restore_messages`）、JSON 持久化导入导出、**结构化 JSON AST 与 JSONL 日志流逐行脱敏**、**PIPL 合规风险评分门禁**（`assess_risk`）与**零泄露合规审计报告**（Markdown & JSON） | 还原阶段自动检测 LLM 幻觉占位符（`unknown_tokens`）；异常 JSONL 行安全降级纯文本脱敏；审计报告严禁输出原文 |
 | **`cnshield` + `cmd/main`** | 简洁根门面 API + 端到端可运行 CLI 演示程序 | 覆盖全链路真实场景演示 |
 
 ---
@@ -150,13 +151,13 @@ cnshield/
 ├── pkg.generated.mbti            # Generated public interface snapshot
 ├── cnid/                         # GB 11643-1999 Resident ID + GB/T 2260 regions
 ├── uscc/                         # GB 32100-2015 USCC + GB 11714-1997 Org Code
-├── finance/                      # ISO 7812 Bank Card, PBOC RMB Uppercase, CN Mobile/Landline/Plate
+├── finance/                      # ISO 7812 Bank Card, PBOC RMB Uppercase, 数电票/VAT Invoice, CN Mobile/Landline/Plate
 ├── scanner/                      # Zero-regex deterministic 11-category PII & secret scanner
-├── vault/                        # Reversible LLM vault, 4 masking modes, JSON AST redactor, audit reports
+├── vault/                        # Reversible LLM vault, multi-turn chat & JSONL stream redactor, PIPL risk gate, audit reports
 ├── cmd/main/                     # Runnable CLI demonstration binary (`moon run cmd/main`)
-├── .github/workflows/ci.yml      # Cross-OS CI (moon check --deny-warn, moon fmt, moon test, moon run)
-├── LICENSE                       # Apache License 2.0
-└── SUBMISSION_GUIDE.md           # Hackathon 2026 submission checklist
+├── .github/workflows/ci.yml      # Cross-OS CI (Ubuntu/macOS/Windows: check, fmt, test, demo)
+├── CHANGELOG.md                  # Release notes & version history
+└── LICENSE                       # Apache License 2.0
 ```
 
 ---
@@ -171,6 +172,7 @@ cnshield/
 - **GB 11714-1997**：《全国组织机构代码编制规则》
 - **ISO/IEC 7812**：银行卡标识号（BIN）与 Luhn Mod-10 校验算法
 - **中国人民银行《支付结算办法》**：人民币财务大写书写规范
+- **国家税务总局电子发票编码规则**：20 位全面数字化电子发票（数电票）与 10/12 位增值税发票代码规范
 
 ## License
 

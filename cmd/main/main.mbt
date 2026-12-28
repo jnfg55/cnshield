@@ -11,7 +11,7 @@ fn print_banner(title : String) -> Unit {
 
 ///|
 fn main {
-  print_banner("CNShield v0.1.0 - Pure-MoonBit Compliance & LLM Privacy Vault")
+  print_banner("CNShield v0.2.0 - Pure-MoonBit Compliance & LLM Privacy Vault")
   println("")
 
   // ------------------------------------------------------------------
@@ -155,4 +155,56 @@ fn main {
   // ------------------------------------------------------------------
   print_banner("4. Zero-Leak Compliance Audit Report (Markdown)")
   println(vault.audit_markdown())
+
+  // ------------------------------------------------------------------
+  // Demo 5: v0.2.0 E-Invoice, Multi-Turn Chat Guardrail, JSONL & Risk Gate
+  // ------------------------------------------------------------------
+  print_banner(
+    "5. v0.2.0 Digitalized E-Invoice, Multi-Turn Chat & PIPL Risk Gate",
+  )
+  match @cnshield.parse_digital_invoice("26442000000123456789") {
+    Ok(inv) =>
+      println(
+        "[STA E-Invoice] Valid 20-digit 数电票: " +
+        @finance.mask_invoice_no(inv.normalized) +
+        " | Year: " +
+        inv.year.to_string() +
+        " | Tax Bureau: " +
+        inv.province_name,
+      )
+    Err(_) => println("[STA E-Invoice] Unexpected error")
+  }
+  let chat_vault = @cnshield.new_vault(mode=@vault.ReversibleToken)
+  let chat_turns : Array[@vault.ChatMessage] = [
+    {
+      role: "user",
+      content: "核查身份证 11010519491231002X 与税号 91440300708461136T。",
+    },
+    {
+      role: "user",
+      content: "继续核对同一人 11010519491231002X 的手机号 13812345678。",
+    },
+  ]
+  let chat_red = chat_vault.redact_messages(chat_turns)
+  let risk = chat_vault.assess_risk()
+  println(
+    "[Chat Guardrail] Touched turns: " +
+    chat_red.touched_messages.to_string() +
+    " | Total replacements: " +
+    chat_red.total_replacements.to_string() +
+    " | Risk Score: " +
+    risk.score.to_string() +
+    "/100 | Block: " +
+    risk.should_block.to_string(),
+  )
+  let jsonl_res = @cnshield.redact_jsonl_once(
+    "{\"id\":\"11010519491231002X\",\"token\":\"demo_secret_token\"}\n{\"phone\":\"13812345678\",\"ok\":true}",
+  )
+  println(
+    "[JSONL Stream] Processed lines: " +
+    jsonl_res.processed_lines.to_string() +
+    " | Errors: " +
+    jsonl_res.error_lines.length().to_string(),
+  )
+  println(jsonl_res.output)
 }
