@@ -27,8 +27,6 @@ test "scan detects multi-category Chinese PII and technical secrets cleanly" {
   assert_eq(findings[7].value, "192.168.10.42")
   assert_eq(findings[8].kind, @scanner.ApiSecret)
   assert_eq(findings[8].value, "sk-proj-abc1234567890XYZ98765432")
-  // Wait: let's verify count!
-  // Let's assert exact 9 findings (ID, USCC, Mobile, Landline, Plate, Card, Email, IPv4, ApiSecret)
 }
 
 ///|
@@ -102,11 +100,32 @@ test "license plate scan does not consume surrounding whitespace" {
 }
 
 ///|
-test "scanner detects 20-digit China digitalized e-invoice and rejects arbitrary 20-digit orders" {
-  let text = "报销数电票号 26442000000123456789 已归档，普通流水号 19995000000123456789 不应误报"
+test "scanner detects 20-digit China digitalized e-invoice (plain & grouped) as Heuristic" {
+  let text = "报销数电票号 26442000000123456789 与分组 2444 2000 0001 2345 6789 已归档，普通流水号 19995000000123456789 不应误报"
   let findings = @scanner.scan(text)
-  assert_eq(findings.length(), 1)
+  assert_eq(findings.length(), 2)
   assert_eq(findings[0].kind, @scanner.CnDigitalInvoice)
   assert_eq(findings[0].value, "26442000000123456789")
-  assert_eq(findings[0].confidence, @scanner.Verified)
+  assert_eq(findings[0].confidence, @scanner.Heuristic)
+  assert_eq(findings[1].kind, @scanner.CnDigitalInvoice)
+  assert_eq(findings[1].value, "2444 2000 0001 2345 6789")
+}
+
+///|
+test "scanner parity: grouped mobile/86 prefix, Amex 4-6-5, IPv4 period, email dots/underscore, overlap risk" {
+  assert_eq(@scanner.scan("138 1234 5678").length(), 1)
+  assert_true(
+    @scanner.scan("8613812345678").any(fn(f) { f.kind == @scanner.CnMobile }),
+  )
+  assert_true(
+    @scanner.scan("3782 822463 10005").any(fn(f) { f.kind == @scanner.BankCard }),
+  )
+  assert_eq(@scanner.scan("IP 192.0.2.1.").length(), 1)
+  assert_eq(@scanner.scan("a..b@example.org").length(), 0)
+  assert_eq(@scanner.scan("_qa@example.org").length(), 1)
+  // Overlap risk preservation: Visa card inside email local-part keeps Critical risk
+  let overlap = @scanner.scan("4111111111111111@example.org")
+  assert_eq(overlap.length(), 1)
+  assert_eq(overlap[0].kind, @scanner.Email)
+  assert_eq(overlap[0].risk, @scanner.Critical)
 }

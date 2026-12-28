@@ -358,7 +358,7 @@ fn try_scan_api_secret(chars : Array[Char], start : Int32) -> (Int32, String)? {
 
 ///|
 fn try_scan_email(chars : Array[Char], start : Int32) -> Int32? {
-  if !is_ascii_alnum(chars[start]) {
+  if !is_ascii_alnum(chars[start]) && chars[start] != '_' {
     return None
   }
   if start > 0 &&
@@ -376,6 +376,12 @@ fn try_scan_email(chars : Array[Char], start : Int32) -> Int32? {
   }
   if chars[start] == '.' || chars[i - 1] == '.' {
     return None
+  }
+  // RFC 5322 dot-atom forbids consecutive dots in local-part (e.g. a..b@example.org)
+  for k = start + 1; k < i; k = k + 1 {
+    if chars[k] == '.' && chars[k - 1] == '.' {
+      return None
+    }
   }
   i = i + 1
   let domain_start = i
@@ -455,7 +461,12 @@ fn try_scan_ipv4(chars : Array[Char], start : Int32) -> Int32? {
       return None
     }
   }
-  if i < n && (is_ascii_alnum(chars[i]) || chars[i] == '.') {
+  if i < n && is_ascii_alnum(chars[i]) {
+    return None
+  }
+  // Reject 5th dotted segment (e.g. 1.2.3.4.5 or 192.0.2.1.org) while allowing
+  // a sentence-ending period (e.g. "IP 192.0.2.1.").
+  if i < n && chars[i] == '.' && i + 1 < n && is_ascii_alnum(chars[i + 1]) {
     return None
   }
   Some(i)
@@ -485,7 +496,7 @@ fn try_scan_bank_card(
       }
     }
   }
-  // Second try grouped 4-digit card format separated by uniform ' ' or '-'
+  // Second try grouped card formats (4-4-4-4, 4-4-4-4-3, Amex 4-6-5) separated by ' ' or '-'
   if cont_len == 4 && end < n && (chars[end] == ' ' || chars[end] == '-') {
     let sep = chars[end]
     let mut cur = end
@@ -497,7 +508,7 @@ fn try_scan_bank_card(
         grp_end = grp_end + 1
       }
       let grp_len = grp_end - grp_start
-      if grp_len < 3 || grp_len > 4 {
+      if grp_len < 3 || grp_len > 6 {
         break
       }
       digit_count = digit_count + grp_len
@@ -513,6 +524,59 @@ fn try_scan_bank_card(
           Ok(card) => return Some((cur, card))
           Err(_) => ()
         }
+      }
+    }
+  }
+  None
+}
+
+///|
+fn try_scan_digital_invoice(
+  chars : Array[Char],
+  start : Int32,
+) -> (Int32, @finance.DigitalInvoice)? {
+  if !is_digit(chars[start]) || !left_boundary_ok(chars, start) {
+    return None
+  }
+  let n = chars.length()
+  // Variant 1: contiguous 20 digits
+  if start + 20 <= n {
+    let mut all_d = true
+    for k = 0; k < 20; k = k + 1 {
+      if !is_digit(chars[start + k]) {
+        all_d = false
+        break
+      }
+    }
+    if all_d && right_boundary_ok(chars, start + 20) {
+      let raw = String::from_array(chars[start:start + 20])
+      match @finance.parse_digital_invoice(raw) {
+        Ok(inv) => return Some((start + 20, inv))
+        Err(_) => ()
+      }
+    }
+  }
+  // Variant 2: grouped 5x4 digits with uniform ' ' or '-' separator (e.g. 2444 2000 0001 2345 6789)
+  if start + 24 <= n && (chars[start + 4] == ' ' || chars[start + 4] == '-') {
+    let sep = chars[start + 4]
+    let mut ok_grp = true
+    for k = 0; k < 24; k = k + 1 {
+      let c = chars[start + k]
+      if k == 4 || k == 9 || k == 14 || k == 19 {
+        if c != sep {
+          ok_grp = false
+          break
+        }
+      } else if !is_digit(c) {
+        ok_grp = false
+        break
+      }
+    }
+    if ok_grp && right_boundary_ok(chars, start + 24) {
+      let raw = String::from_array(chars[start:start + 24])
+      match @finance.parse_digital_invoice(raw) {
+        Ok(inv) => return Some((start + 24, inv))
+        Err(_) => ()
       }
     }
   }
@@ -556,7 +620,37 @@ fn try_scan_cn_mobile(
       }
     }
   }
-  // Variant 2: 13812345678 or 138-1234-5678
+  // Variant 2: compact/grouped 86 prefix (e.g. 8613812345678 or 86 138 1234 5678)
+  if chars[start] == '8' &&
+    start + 13 <= n &&
+    chars[start + 1] == '6' &&
+    left_boundary_ok(chars, start) {
+    let mut p = start + 2
+    if p < n && (chars[p] == ' ' || chars[p] == '-') {
+      p = p + 1
+    }
+    let mut end = p
+    let mut digits = 0
+    while end < n && digits < 11 {
+      if is_digit(chars[end]) {
+        digits = digits + 1
+        end = end + 1
+      } else if (chars[end] == '-' || chars[end] == ' ') &&
+        (digits == 3 || digits == 7) {
+        end = end + 1
+      } else {
+        break
+      }
+    }
+    if digits == 11 && right_boundary_ok(chars, end) {
+      let raw = String::from_array(chars[start:end])
+      match @finance.parse_cn_mobile(raw) {
+        Some(m) => return Some((end, m))
+        None => ()
+      }
+    }
+  }
+  // Variant 3: 13812345678, 138-1234-5678, or 138 1234 5678
   if chars[start] == '1' && left_boundary_ok(chars, start) {
     // Plain 11 digits
     if start + 11 <= n && right_boundary_ok(chars, start + 11) {
@@ -566,10 +660,10 @@ fn try_scan_cn_mobile(
         None => ()
       }
     }
-    // Hyphenated 3-4-4 form
+    // Grouped 3-4-4 form with uniform '-' or ' '
     if start + 13 <= n &&
-      chars[start + 3] == '-' &&
-      chars[start + 8] == '-' &&
+      (chars[start + 3] == '-' || chars[start + 3] == ' ') &&
+      chars[start + 8] == chars[start + 3] &&
       right_boundary_ok(chars, start + 13) {
       let raw = String::from_array(chars[start:start + 13])
       match @finance.parse_cn_mobile(raw) {
@@ -719,6 +813,39 @@ fn gender_label(g : @cnid.Gender) -> String {
 }
 
 ///|
+fn risk_rank(r : RiskLevel) -> Int32 {
+  match r {
+    Critical => 3
+    High => 2
+    Medium => 1
+  }
+}
+
+///|
+fn has_order_negative_context(chars : Array[Char], start : Int32) -> Bool {
+  let mut end = start
+  while end > 0 &&
+        (
+          chars[end - 1] == ' ' ||
+          chars[end - 1] == '\t' ||
+          chars[end - 1] == ':' ||
+          chars[end - 1] == '：' ||
+          chars[end - 1] == '=' ||
+          chars[end - 1] == '#'
+        ) {
+    end = end - 1
+  }
+  let win_start = if end > 12 { end - 12 } else { 0 }
+  let prefix = String::from_array(chars[win_start:end])
+  prefix.contains("订单号") ||
+  prefix.contains("流水号") ||
+  prefix.contains("运单号") ||
+  prefix.contains("交易号") ||
+  prefix.contains("order_id") ||
+  prefix.contains("order_no")
+}
+
+///|
 fn candidate_precedes(a : Finding, b : Finding) -> Bool {
   if a.start_char != b.start_char {
     return a.start_char < b.start_char
@@ -727,6 +854,13 @@ fn candidate_precedes(a : Finding, b : Finding) -> Bool {
   let len_b = b.end_char - b.start_char
   if len_a != len_b {
     return len_a > len_b
+  }
+  // Prefer CnMobile over a heuristic Unknown-BIN 13-digit Luhn match (e.g. 8613812345678).
+  if a.kind == CnMobile && b.kind == BankCard && b.confidence == Heuristic {
+    return true
+  }
+  if b.kind == CnMobile && a.kind == BankCard && a.confidence == Heuristic {
+    return false
   }
   entity_priority(a.kind) > entity_priority(b.kind)
 }
@@ -825,46 +959,50 @@ pub fn scan_with_policy(text : String, policy : ScanPolicy) -> Array[Finding] {
     }
     if policy.enable_bank_card && is_digit(chars[i]) {
       match try_scan_bank_card(chars, i) {
-        Some((end, card)) =>
+        Some((end, card)) => {
+          let conf = if card.network != @finance.Unknown &&
+            !has_order_negative_context(chars, i) {
+            Verified
+          } else {
+            Heuristic
+          }
           push_cand(
             BankCard,
             i,
             end,
-            Verified,
+            conf,
             "ISO 7812 Luhn (" + network_label(card.network) + ")",
           )
+        }
         None => ()
       }
     }
-    if policy.enable_digital_invoice &&
-      is_digit(chars[i]) &&
-      i + 20 <= n &&
-      left_boundary_ok(chars, i) &&
-      right_boundary_ok(chars, i + 20) {
-      let raw = String::from_array(chars[i:i + 20])
-      match @finance.parse_digital_invoice(raw) {
-        Ok(inv) =>
+    if policy.enable_digital_invoice && is_digit(chars[i]) {
+      match try_scan_digital_invoice(chars, i) {
+        Some((end, inv)) =>
+          // 20-digit e-invoice has structural rules without a check digit, so confidence is Heuristic.
           push_cand(
             CnDigitalInvoice,
             i,
-            i + 20,
-            Verified,
+            end,
+            Heuristic,
             "STA Digital E-Invoice (" +
             inv.province_name +
             ", " +
             inv.year.to_string() +
             ")",
           )
-        Err(_) => ()
+        None => ()
       }
     }
-    if policy.enable_email && is_ascii_alnum(chars[i]) {
+    if policy.enable_email && (is_ascii_alnum(chars[i]) || chars[i] == '_') {
       match try_scan_email(chars, i) {
         Some(end) => push_cand(Email, i, end, Heuristic, "Email Address")
         None => ()
       }
     }
-    if policy.enable_cn_mobile && (chars[i] == '1' || chars[i] == '+') {
+    if policy.enable_cn_mobile &&
+      (chars[i] == '1' || chars[i] == '+' || chars[i] == '8') {
       match try_scan_cn_mobile(chars, i) {
         Some((end, mobile)) =>
           push_cand(
@@ -937,7 +1075,9 @@ pub fn scan_with_policy(text : String, policy : ScanPolicy) -> Array[Finding] {
     candidates[j + 1] = key
   }
 
-  // Greedy non-overlapping selection
+  // Greedy non-overlapping selection with overlap risk preservation:
+  // If a longer lower-risk span (e.g., Email) absorbs an embedded higher-risk
+  // candidate (e.g., Visa BankCard in local-part), preserve the higher risk!
   let result : Array[Finding] = Array(capacity=candidates.length())
   let mut cursor = 0
   for i = 0; i < candidates.length(); i = i + 1 {
@@ -945,6 +1085,26 @@ pub fn scan_with_policy(text : String, policy : ScanPolicy) -> Array[Finding] {
     if cand.start_char >= cursor {
       result.push(cand)
       cursor = cand.end_char
+    } else if result.length() > 0 {
+      let last_idx = result.length() - 1
+      let prev = result[last_idx]
+      // Skip escalating when an Unknown-BIN heuristic bank card overlaps a CnMobile on exact same span
+      let is_mobile_vs_unknown_card = prev.kind == CnMobile &&
+        cand.kind == BankCard &&
+        cand.confidence == Heuristic &&
+        prev.start_char == cand.start_char &&
+        prev.end_char == cand.end_char
+      if !is_mobile_vs_unknown_card &&
+        risk_rank(cand.risk) > risk_rank(prev.risk) {
+        result[last_idx] = {
+          ..prev,
+          risk: cand.risk,
+          detail: prev.detail +
+          " (contains embedded " +
+          entity_tag(cand.kind) +
+          ")",
+        }
+      }
     }
   }
   result
