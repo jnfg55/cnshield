@@ -1,6 +1,17 @@
 # Changelog
 
-All notable changes to **CNShield (`cnshield/cnshield`)** are documented in this file.
+All notable changes to **CNShield (`jnfg55/cnshield`)** are documented in this file.
+
+## [0.3.0] - 2026-12-28
+
+### Added
+- **`scanner` & `vault` (`CnDigitalInvoice`)**: Integrated 20-digit China Fully Digitalized E-Invoice (`数电票`) auto-detection, `<CN_INVOICE_N>` reversible vault placeholder round-trip, and format-preserving masking (`264420**********6789`).
+- **`cnshield_bench_test.mbt`**: Added 5-suite MoonBit Wasm release benchmarks (`moon bench --target wasm --release`) covering validators, RMB round-trip, 12-category prompt scanning, vault redact/restore, and JSONL stream redaction.
+- **`README.md`**: Added `moon add jnfg55/cnshield` install instructions, measured Wasm benchmark table, and Verification Harness defect-prevention log.
+
+### Changed
+- Aligned package module scope from `cnshield/cnshield` to `jnfg55/cnshield` for official `mooncakes.io` publication (`moon publish`).
+- Added Wasm release benchmark build verification to cross-OS GitHub Actions CI.
 
 ## [0.2.0] - 2026-12-28
 

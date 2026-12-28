@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "cnshield/cnshield/cnid"
+package "jnfg55/cnshield/cnid"
 
 import {
   "moonbitlang/core/debug",

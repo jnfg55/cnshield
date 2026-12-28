@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "cnshield/cnshield/uscc"
+package "jnfg55/cnshield/uscc"
 
 import {
   "moonbitlang/core/debug",

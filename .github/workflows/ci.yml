@@ -49,3 +49,6 @@ jobs:
 
       - name: Run CLI demo
         run: moon run cmd/main
+
+      - name: Verify Wasm release benchmarks
+        run: moon bench --target wasm --release --build-only

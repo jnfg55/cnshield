@@ -1,9 +1,9 @@
 import {
-  "cnshield/cnshield/cnid",
-  "cnshield/cnshield/uscc",
-  "cnshield/cnshield/finance",
-  "cnshield/cnshield/scanner",
-  "cnshield/cnshield/vault",
+  "jnfg55/cnshield/cnid",
+  "jnfg55/cnshield/uscc",
+  "jnfg55/cnshield/finance",
+  "jnfg55/cnshield/scanner",
+  "jnfg55/cnshield/vault",
 }
 
 import {

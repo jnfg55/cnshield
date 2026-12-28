@@ -1,12 +1,12 @@
 // Generated file, DON'T EDIT IT
-package "cnshield/cnshield"
+package "jnfg55/cnshield"
 
 import {
-  "cnshield/cnshield/cnid",
-  "cnshield/cnshield/finance",
-  "cnshield/cnshield/scanner",
-  "cnshield/cnshield/uscc",
-  "cnshield/cnshield/vault",
+  "jnfg55/cnshield/cnid",
+  "jnfg55/cnshield/finance",
+  "jnfg55/cnshield/scanner",
+  "jnfg55/cnshield/uscc",
+  "jnfg55/cnshield/vault",
 }
 
 // Values

@@ -1,4 +1,4 @@
-# CNShield (`cnshield/cnshield`)
+# CNShield (`jnfg55/cnshield`)
 
 [![CI](https://github.com/jnfg55/cnshield/actions/workflows/ci.yml/badge.svg)](https://github.com/jnfg55/cnshield/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
@@ -59,23 +59,52 @@ flowchart TD
 
 ## 快速开始 / Quick Start
 
+### 安装方式 / Installation (`mooncakes.io`)
+
+```bash
+moon add jnfg55/cnshield
+```
+
 ### 环境要求 / Prerequisites
 - [MoonBit Toolchain](https://www.moonbitlang.com/download/)（本仓库在 `moonc v1.0.0-rc3` / `moon 0.1.20261218` 下验证通过）
 
-### 构建、检查与运行 / Check, Test & Run
+### 构建、检查、基准与运行 / Check, Test, Bench & Run
 
 ```bash
-# 1. 静态检查（零警告门禁）
+# 1. 静态检查与格式化校验（零警告门禁）
 moon check --deny-warn
+moon fmt --check
 
-# 2. 运行完整跨目标测试套件
+# 2. 运行完整跨目标测试套件（42 项测试）
 moon test --target wasm
 moon test --target wasm-gc
 moon test --target js
 
-# 3. 运行端到端交互式 CLI 演示程序
+# 3. 运行 Wasm Release 基准测试（5 项基准）
+moon bench --target wasm --release
+
+# 4. 运行端到端交互式 CLI 演示程序（5 大场景）
 moon run cmd/main
 ```
+
+### Wasm Release 基准测试实测数据 / Benchmark Results (`moon bench --target wasm --release`)
+
+| Benchmark | Mean Latency (mean ± σ) | Range (min … max) | 覆盖场景 |
+| :--- | :---: | :---: | :--- |
+| `validators_bundle` | **6.97 µs** ± 404.6 ns | 6.46 µs … 7.53 µs | 身份证 + 统一社会信用代码 + 20 位全电发票联合校验 |
+| `rmb_roundtrip` | **2.58 µs** ± 130.1 ns | 2.43 µs … 2.79 µs | `Int64` 人民币分 → 财务大写 → 无损还原 |
+| `scan_enterprise_prompt` | **356.40 µs** ± 13.0 µs | 335.0 µs … 374.2 µs | 12 类敏感实体中文企业提示词全量扫描 |
+| `vault_redact_restore` | **173.33 µs** ± 11.8 µs | 160.3 µs … 197.2 µs | LLM 可逆占位符脱敏 + 本地还原完整闭环 |
+| `jsonl_stream_redact` | **148.77 µs** ± 10.4 µs | 134.9 µs … 163.7 µs | 3 行 JSONL 日志流 AST 递归脱敏 |
+
+### 验证闭环与缺陷拦截记录 / Verification Harness & Defect Prevention
+
+本项目构建了「跨目标单测（`wasm` / `wasm-gc` / `js`）+ 200 组穷举属性往返测试 + Wasm Release 基准测试 + 跨三系统 GitHub Actions CI + 独立代码审查」验证闭环，开发期实际拦截并固化回归测试的典型缺陷包括：
+
+1. **车牌扫描边界过消费**：修复前 `try_scan_license_plate` 会吞入右侧空格，通过回归单测捕获并紧缩边界（`34b029a`）。
+2. **Markdown 审计表竖线转义**：防止异常详情文本中的 `|` 破坏合规报告表格结构（`34b029a`）。
+3. **JSON 通用 `"token"` 键漏拦截**：集成测试捕获默认敏感键仅含 `access_token`/`refresh_token` 而遗漏通用 `"token"` 字段，已补齐并加固回归测试（`ba20dda`）。
+4. **10 位 vs 12 位增值税发票代码省码位移差异**：对照税务总局编码规则纠正 10 位专票代码前 2 位省码与第 5–6 位年份定位（`28be13b`）。
 
 ### Multi-Target Support
 
