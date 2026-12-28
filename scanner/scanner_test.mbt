@@ -100,3 +100,13 @@ test "license plate scan does not consume surrounding whitespace" {
   assert_eq(findings[1].kind, @scanner.CnLicensePlate)
   assert_eq(findings[1].value, "沪A·D12345")
 }
+
+///|
+test "scanner detects 20-digit China digitalized e-invoice and rejects arbitrary 20-digit orders" {
+  let text = "报销数电票号 26442000000123456789 已归档，普通流水号 19995000000123456789 不应误报"
+  let findings = @scanner.scan(text)
+  assert_eq(findings.length(), 1)
+  assert_eq(findings[0].kind, @scanner.CnDigitalInvoice)
+  assert_eq(findings[0].value, "26442000000123456789")
+  assert_eq(findings[0].confidence, @scanner.Verified)
+}

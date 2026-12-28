@@ -92,3 +92,20 @@ test "v0.2.0 facade invoice validation, JSONL stream redaction, and PIPL risk ga
   assert_true(risk.should_block)
   assert_eq(risk.verdict, @vault.Critical)
 }
+
+///|
+test "end-to-end 20-digit e-invoice auto-scan, reversible token restore, and masking" {
+  let v = @cnshield.new_vault(mode=@vault.ReversibleToken)
+  let r = v.redact(
+    "请复核数电票 26442000000123456789 对应税号 91440300708461136T",
+  )
+  assert_true(r.redacted_text.contains("<CN_INVOICE_1>"))
+  assert_true(r.redacted_text.contains("<CN_USCC_1>"))
+  let back = v.restore(r.redacted_text)
+  assert_eq(
+    back.restored_text,
+    "请复核数电票 26442000000123456789 对应税号 91440300708461136T",
+  )
+  let masked = @cnshield.redact_once("数电票26442000000123456789")
+  assert_eq(masked.redacted_text, "数电票264420**********6789")
+}

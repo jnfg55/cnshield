@@ -216,6 +216,7 @@ pub fn partial_mask(kind : @scanner.EntityKind, value : String) -> String {
     @scanner.CnResidentId => @cnid.mask(value)
     @scanner.CnUscc => @uscc.mask(value)
     @scanner.BankCard => @finance.mask_bank_card(value)
+    @scanner.CnDigitalInvoice => @finance.mask_invoice_no(value)
     @scanner.CnMobile => @finance.mask_cn_mobile(value)
     @scanner.CnLandline => mask_landline(value)
     @scanner.CnLicensePlate => mask_plate(value)
@@ -390,6 +391,7 @@ fn parse_kind_from_tag(tag : String) -> @scanner.EntityKind {
     "CN_ID" => @scanner.CnResidentId
     "CN_USCC" => @scanner.CnUscc
     "BANK_CARD" => @scanner.BankCard
+    "CN_INVOICE" => @scanner.CnDigitalInvoice
     "CN_PHONE" => @scanner.CnMobile
     "CN_LANDLINE" => @scanner.CnLandline
     "CN_PLATE" => @scanner.CnLicensePlate

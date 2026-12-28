@@ -40,6 +40,7 @@ pub(all) enum EntityKind {
   CnResidentId
   CnUscc
   BankCard
+  CnDigitalInvoice
   CnMobile
   CnLandline
   CnLicensePlate
@@ -75,6 +76,7 @@ pub(all) struct ScanPolicy {
   enable_cn_id : Bool
   enable_uscc : Bool
   enable_bank_card : Bool
+  enable_digital_invoice : Bool
   enable_cn_mobile : Bool
   enable_cn_landline : Bool
   enable_license_plate : Bool

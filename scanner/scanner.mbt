@@ -5,6 +5,7 @@ pub(all) enum EntityKind {
   CnResidentId
   CnUscc
   BankCard
+  CnDigitalInvoice
   CnMobile
   CnLandline
   CnLicensePlate
@@ -64,6 +65,7 @@ pub(all) struct ScanPolicy {
   enable_cn_id : Bool
   enable_uscc : Bool
   enable_bank_card : Bool
+  enable_digital_invoice : Bool
   enable_cn_mobile : Bool
   enable_cn_landline : Bool
   enable_license_plate : Bool
@@ -76,12 +78,13 @@ pub(all) struct ScanPolicy {
 }
 
 ///|
-/// Return the default scan policy with all 10 built-in detectors enabled.
+/// Return the default scan policy with all 11 built-in detectors enabled.
 pub fn ScanPolicy::default() -> ScanPolicy {
   {
     enable_cn_id: true,
     enable_uscc: true,
     enable_bank_card: true,
+    enable_digital_invoice: true,
     enable_cn_mobile: true,
     enable_cn_landline: true,
     enable_license_plate: true,
@@ -101,6 +104,7 @@ pub fn entity_tag(kind : EntityKind) -> String {
     CnResidentId => "CN_ID"
     CnUscc => "CN_USCC"
     BankCard => "BANK_CARD"
+    CnDigitalInvoice => "CN_INVOICE"
     CnMobile => "CN_PHONE"
     CnLandline => "CN_LANDLINE"
     CnLicensePlate => "CN_PLATE"
@@ -117,7 +121,7 @@ pub fn entity_tag(kind : EntityKind) -> String {
 pub fn entity_risk(kind : EntityKind) -> RiskLevel {
   match kind {
     CnResidentId | BankCard | JwtToken | ApiSecret => Critical
-    CnUscc | CnMobile | Custom(_) => High
+    CnUscc | CnDigitalInvoice | CnMobile | Custom(_) => High
     CnLandline | CnLicensePlate | Email | Ipv4 => Medium
   }
 }
@@ -149,6 +153,7 @@ fn entity_priority(kind : EntityKind) -> Int32 {
     CnResidentId => 90
     CnUscc => 85
     BankCard => 80
+    CnDigitalInvoice => 75
     Email => 70
     CnMobile => 65
     CnLandline => 60
@@ -829,6 +834,28 @@ pub fn scan_with_policy(text : String, policy : ScanPolicy) -> Array[Finding] {
             "ISO 7812 Luhn (" + network_label(card.network) + ")",
           )
         None => ()
+      }
+    }
+    if policy.enable_digital_invoice &&
+      is_digit(chars[i]) &&
+      i + 20 <= n &&
+      left_boundary_ok(chars, i) &&
+      right_boundary_ok(chars, i + 20) {
+      let raw = String::from_array(chars[i:i + 20])
+      match @finance.parse_digital_invoice(raw) {
+        Ok(inv) =>
+          push_cand(
+            CnDigitalInvoice,
+            i,
+            i + 20,
+            Verified,
+            "STA Digital E-Invoice (" +
+            inv.province_name +
+            ", " +
+            inv.year.to_string() +
+            ")",
+          )
+        Err(_) => ()
       }
     }
     if policy.enable_email && is_ascii_alnum(chars[i]) {
