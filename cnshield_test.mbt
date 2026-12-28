@@ -70,3 +70,25 @@ test "multi-turn AI agent workflow preserves token consistency across turns" {
     "审批通过：11010519491231002X（车牌 京AD12345）已短信通知 13900139000。",
   )
 }
+
+///|
+test "v0.2.0 facade invoice validation, JSONL stream redaction, and PIPL risk gate" {
+  let inv = @cnshield.parse_digital_invoice("26442000000123456789").unwrap()
+  assert_eq(inv.year, 2026)
+  assert_eq(inv.province_name, "广东省")
+  assert_true(@cnshield.is_valid_digital_invoice("26442000000123456789"))
+  let vat = @cnshield.parse_vat_invoice_code("044032300111").unwrap()
+  assert_eq(vat.kind, @finance.ElectronicGeneral12)
+  let jres = @cnshield.redact_jsonl_once(
+    "{\"id\":\"11010519491231002X\",\"token\":\"tok_secret_123\"}\n{\"ok\":1}",
+  )
+  assert_eq(jres.processed_lines, 2)
+  assert_eq(jres.error_lines.length(), 0)
+  assert_false(jres.output.contains("11010519491231002X"))
+  assert_false(jres.output.contains("tok_secret_123"))
+  let risk = @cnshield.assess_text_risk(
+    "请把 11010519491231002X 和 13812345678 发给外部模型",
+  )
+  assert_true(risk.should_block)
+  assert_eq(risk.verdict, @vault.Critical)
+}

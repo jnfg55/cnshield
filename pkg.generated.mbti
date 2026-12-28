@@ -10,6 +10,8 @@ import {
 }
 
 // Values
+pub fn assess_text_risk(String, block_at? : @scanner.RiskLevel) -> @vault.RiskAssessment
+
 pub fn is_valid_bank_card(String) -> Bool
 
 pub fn is_valid_digital_invoice(String) -> Bool
@@ -35,6 +37,8 @@ pub fn parse_uscc(String) -> Result[@uscc.Uscc, @uscc.UsccError]
 pub fn parse_vat_invoice_code(String) -> Result[@finance.VatInvoiceCode, @finance.InvoiceError]
 
 pub fn redact_json_once(String, mode? : @vault.RedactMode) -> Result[String, String]
+
+pub fn redact_jsonl_once(String, mode? : @vault.RedactMode) -> @vault.JsonlRedactResult
 
 pub fn redact_once(String, mode? : @vault.RedactMode) -> @vault.RedactResult
 

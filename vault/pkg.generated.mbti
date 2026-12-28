@@ -26,6 +26,43 @@ pub(all) struct AuditSummary {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ChatBatchResult {
+  messages : Array[ChatMessage]
+  total_replacements : Int32
+  touched_messages : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChatMessage {
+  role : String
+  content : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChatRestoreResult {
+  messages : Array[ChatMessage]
+  restored_count : Int32
+  unknown_tokens : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ComplianceVerdict {
+  Clean
+  Low
+  Elevated
+  High
+  Critical
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JsonlRedactResult {
+  output : String
+  processed_lines : Int32
+  empty_lines : Int32
+  error_lines : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum RedactMode {
   ReversibleToken
   PartialMask
@@ -45,6 +82,7 @@ pub struct RedactionVault {
   policy : @scanner.ScanPolicy
   // private fields
 }
+pub fn RedactionVault::assess_risk(Self, block_at? : @scanner.RiskLevel) -> RiskAssessment
 pub fn RedactionVault::audit_json(Self) -> String
 pub fn RedactionVault::audit_markdown(Self) -> String
 pub fn RedactionVault::audit_summary(Self) -> AuditSummary
@@ -56,13 +94,24 @@ pub fn RedactionVault::import_json(String) -> Result[Self, String]
 pub fn RedactionVault::new(mode? : RedactMode, policy? : @scanner.ScanPolicy) -> Self
 pub fn RedactionVault::redact(Self, String) -> RedactResult
 pub fn RedactionVault::redact_json(Self, String, sensitive_keys? : Array[String], indent? : Int32) -> Result[String, String]
+pub fn RedactionVault::redact_jsonl(Self, String, sensitive_keys? : Array[String]) -> JsonlRedactResult
+pub fn RedactionVault::redact_messages(Self, Array[ChatMessage]) -> ChatBatchResult
 pub fn RedactionVault::restore(Self, String) -> RestoreResult
+pub fn RedactionVault::restore_messages(Self, Array[ChatMessage]) -> ChatRestoreResult
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RestoreResult {
   restored_text : String
   restored_count : Int32
   unknown_tokens : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RiskAssessment {
+  score : Int32
+  verdict : ComplianceVerdict
+  should_block : Bool
+  summary : AuditSummary
 }
 
 #derive(Eq, @debug.Debug)

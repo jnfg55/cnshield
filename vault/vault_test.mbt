@@ -116,3 +116,85 @@ test "zero-leak audit reports never expose raw secrets" {
   assert_false(j.contains(secret_id))
   assert_false(j.contains(secret_key))
 }
+
+///|
+test "multi-turn chat transcript batch redaction and hallucination-checked restore" {
+  let vault = @vault.RedactionVault::new(mode=@vault.ReversibleToken)
+  let msgs : Array[@vault.ChatMessage] = [
+    { role: "system", content: "你是财务合规助手。", },
+    {
+      role: "user",
+      content: "核对员工 11010519491231002X 与手机 13812345678 的报销单。",
+    },
+    {
+      role: "user",
+      content: "补充：同一员工 11010519491231002X 的公司税号是 91440300708461136T。",
+    },
+  ]
+  let red = vault.redact_messages(msgs)
+  assert_eq(red.touched_messages, 2)
+  assert_eq(red.total_replacements, 4)
+  assert_eq(red.messages[0].content, "你是财务合规助手。")
+  assert_true(red.messages[1].content.contains("<CN_ID_1>"))
+  assert_true(red.messages[2].content.contains("<CN_ID_1>"))
+  assert_true(red.messages[2].content.contains("<CN_USCC_1>"))
+  let llm_transcript : Array[@vault.ChatMessage] = [
+    {
+      role: "assistant",
+      content: "已确认 <CN_ID_1>（税号 <CN_USCC_1>），通知 <CN_PHONE_1>；异常 <CN_ID_77>。",
+    },
+  ]
+  let rest = vault.restore_messages(llm_transcript)
+  assert_eq(rest.restored_count, 3)
+  assert_eq(rest.unknown_tokens, ["<CN_ID_77>"])
+  assert_true(rest.messages[0].content.contains("11010519491231002X"))
+  assert_true(rest.messages[0].content.contains("91440300708461136T"))
+  assert_true(rest.messages[0].content.contains("13812345678"))
+}
+
+///|
+test "JSONL stream redactor handles valid records, blank lines, and malformed fallback" {
+  let vault = @vault.RedactionVault::new(mode=@vault.PartialMask)
+  let stream = "{\"user\":\"11010519491231002X\",\"api_key\":\"live-secret-999\"}\n" +
+    "\n" +
+    "{\"phone\":\"13812345678\",\"ok\":true}\n" +
+    "not-json phone=13900139000"
+  let res = vault.redact_jsonl(stream)
+  assert_eq(res.processed_lines, 2)
+  assert_eq(res.empty_lines, 1)
+  assert_eq(res.error_lines, [4])
+  assert_false(res.output.contains("11010519491231002X"))
+  assert_false(res.output.contains("live-secret-999"))
+  assert_false(res.output.contains("13812345678"))
+  assert_false(res.output.contains("13900139000"))
+  assert_true(res.output.contains("110105********002X"))
+  assert_true(res.output.contains("138****5678"))
+  assert_true(res.output.contains("139****9000"))
+}
+
+///|
+test "PIPL compliance risk assessment and block threshold gating" {
+  let clean_vault = @vault.RedactionVault::new()
+  let _ = clean_vault.redact("普通合规业务文本，无敏感字段。")
+  let clean_risk = clean_vault.assess_risk()
+  assert_eq(clean_risk.score, 0)
+  assert_eq(clean_risk.verdict, @vault.Clean)
+  assert_false(clean_risk.should_block)
+
+  let medium_vault = @vault.RedactionVault::new()
+  let _ = medium_vault.redact("联系邮箱 ops@example.cn")
+  let med_default = medium_vault.assess_risk(block_at=@scanner.Critical)
+  assert_eq(med_default.score, 8)
+  assert_eq(med_default.verdict, @vault.Low)
+  assert_false(med_default.should_block)
+  assert_true(medium_vault.assess_risk(block_at=@scanner.Medium).should_block)
+
+  let crit_vault = @vault.RedactionVault::new()
+  let _ = crit_vault.redact(
+    "身份证11010519491231002X 手机13812345678 税号91440300708461136T",
+  )
+  let crit = crit_vault.assess_risk(block_at=@scanner.Critical)
+  assert_eq(crit.verdict, @vault.Critical)
+  assert_true(crit.score >= 70)
+  assert_true(crit.should_block)
+}

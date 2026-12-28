@@ -3,8 +3,8 @@
 /// values are always treated as secrets during structured JSON redaction.
 pub fn default_sensitive_keys() -> Array[String] {
   [
-    "password", "passwd", "secret", "access_token", "refresh_token", "api_key", "apikey",
-    "private_key", "authorization", "cookie", "cvv",
+    "password", "passwd", "secret", "token", "access_token", "refresh_token", "api_key",
+    "apikey", "private_key", "authorization", "cookie", "cvv",
   ]
 }
 

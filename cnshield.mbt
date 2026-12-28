@@ -133,3 +133,24 @@ pub fn redact_json_once(
   let v = @vault.RedactionVault::new(mode~)
   v.redact_json(json_str)
 }
+
+///|
+/// Convenience one-shot JSONL stream redaction helper.
+pub fn redact_jsonl_once(
+  jsonl : String,
+  mode~ : @vault.RedactMode = @vault.PartialMask,
+) -> @vault.JsonlRedactResult {
+  let v = @vault.RedactionVault::new(mode~)
+  v.redact_jsonl(jsonl)
+}
+
+///|
+/// Compute a deterministic PIPL compliance risk assessment over arbitrary text.
+pub fn assess_text_risk(
+  text : String,
+  block_at~ : @scanner.RiskLevel = @scanner.Critical,
+) -> @vault.RiskAssessment {
+  let v = @vault.RedactionVault::new(mode=@vault.PartialMask)
+  let _ = v.redact(text)
+  v.assess_risk(block_at~)
+}
