@@ -20,17 +20,27 @@ pub fn is_valid_cn_license_plate(String) -> Bool
 
 pub fn is_valid_cn_mobile(String) -> Bool
 
+pub fn is_valid_digital_invoice(String) -> Bool
+
+pub fn is_valid_vat_invoice_no(String) -> Bool
+
 pub fn luhn_valid(String) -> Bool
 
 pub fn mask_bank_card(String) -> String
 
 pub fn mask_cn_mobile(String) -> String
 
+pub fn mask_invoice_no(String) -> String
+
 pub fn parse_bank_card(String) -> Result[BankCard, BankCardError]
 
 pub fn parse_cn_license_plate(String) -> CnLicensePlate?
 
 pub fn parse_cn_mobile(String) -> CnMobile?
+
+pub fn parse_digital_invoice(String) -> Result[DigitalInvoice, InvoiceError]
+
+pub fn parse_vat_invoice_code(String) -> Result[VatInvoiceCode, InvoiceError]
 
 pub fn rmb_to_upper(Int64) -> String
 
@@ -80,6 +90,36 @@ pub(all) struct CnMobile {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DigitalInvoice {
+  normalized : String
+  year : Int32
+  province_code : String
+  province_name : String
+  channel : DigitalInvoiceChannel
+  feature_code : Char
+  sequence : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DigitalInvoiceChannel {
+  ElectronicPlatform
+  TaxControlSystem
+  TaxAuthorityIssued
+  TransportEticket
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InvoiceError {
+  InvalidLength(Int32)
+  InvalidCharacter(Int32, Char)
+  InvalidYear(Int32)
+  InvalidProvinceCode(String)
+  InvalidChannel(Char)
+  ZeroSequence
+  InvalidPrefix(Char)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum MobileCarrier {
   ChinaMobile
   ChinaUnicom
@@ -101,6 +141,25 @@ pub(all) enum RmbError {
   UnexpectedCharacter(Int32, Char)
   InvalidStructure(String)
   Overflow
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VatInvoiceCode {
+  normalized : String
+  length : Int32
+  province_code : String
+  province_name : String
+  year : Int32
+  kind : VatInvoiceKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VatInvoiceKind {
+  LegacySpecial10
+  ElectronicGeneral12
+  ElectronicSpecial12
+  ElectronicToll12
+  PaperGeneral12
 }
 
 // Type aliases

@@ -69,6 +69,28 @@ pub fn parse_cn_license_plate(input : String) -> @finance.CnLicensePlate? {
 }
 
 ///|
+/// Validate and parse a 20-digit Chinese Fully Digitalized E-Invoice number (数电票).
+pub fn parse_digital_invoice(
+  input : String,
+) -> Result[@finance.DigitalInvoice, @finance.InvoiceError] {
+  @finance.parse_digital_invoice(input)
+}
+
+///|
+/// Return `true` when `input` is a valid 20-digit Chinese digitalized e-invoice number.
+pub fn is_valid_digital_invoice(input : String) -> Bool {
+  @finance.is_valid_digital_invoice(input)
+}
+
+///|
+/// Validate and parse a 10-digit or 12-digit Chinese VAT invoice code.
+pub fn parse_vat_invoice_code(
+  input : String,
+) -> Result[@finance.VatInvoiceCode, @finance.InvoiceError] {
+  @finance.parse_vat_invoice_code(input)
+}
+
+///|
 /// Scan text for sensitive Chinese PII and technical secrets using default policy.
 pub fn scan(text : String) -> Array[@scanner.Finding] {
   @scanner.scan(text)

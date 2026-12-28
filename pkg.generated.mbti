@@ -12,6 +12,8 @@ import {
 // Values
 pub fn is_valid_bank_card(String) -> Bool
 
+pub fn is_valid_digital_invoice(String) -> Bool
+
 pub fn is_valid_id(String) -> Bool
 
 pub fn is_valid_uscc(String) -> Bool
@@ -24,9 +26,13 @@ pub fn parse_cn_license_plate(String) -> @finance.CnLicensePlate?
 
 pub fn parse_cn_mobile(String) -> @finance.CnMobile?
 
+pub fn parse_digital_invoice(String) -> Result[@finance.DigitalInvoice, @finance.InvoiceError]
+
 pub fn parse_id(String) -> Result[@cnid.ResidentId, @cnid.IdError]
 
 pub fn parse_uscc(String) -> Result[@uscc.Uscc, @uscc.UsccError]
+
+pub fn parse_vat_invoice_code(String) -> Result[@finance.VatInvoiceCode, @finance.InvoiceError]
 
 pub fn redact_json_once(String, mode? : @vault.RedactMode) -> Result[String, String]
 
