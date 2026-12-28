@@ -49,6 +49,7 @@ pub struct RedactionVault {
   policy : @scanner.ScanPolicy
   priv value_to_token : Map[String, String]
   priv token_to_value : Map[String, String]
+  priv reserved_literals : Map[String, Bool]
   priv counters : Map[String, Int32]
   priv entries : Array[VaultEntry]
   priv all_findings : Array[@scanner.Finding]
@@ -65,6 +66,7 @@ pub fn RedactionVault::new(
     policy,
     value_to_token: Map([]),
     token_to_value: Map([]),
+    reserved_literals: Map([]),
     counters: Map([]),
     entries: [],
     all_findings: [],
@@ -229,6 +231,31 @@ pub fn partial_mask(kind : @scanner.EntityKind, value : String) -> String {
 }
 
 ///|
+fn RedactionVault::reserve_existing_literals(
+  self : RedactionVault,
+  chars : Array[Char],
+) -> Unit {
+  let n = chars.length()
+  let mut i = 0
+  while i < n {
+    if chars[i] == '<' {
+      match try_parse_placeholder_end(chars, i) {
+        Some(end) => {
+          let lit = String::from_array(chars[i:end])
+          if !self.token_to_value.contains(lit) {
+            self.reserved_literals.set(lit, true)
+          }
+          i = end
+          continue
+        }
+        None => ()
+      }
+    }
+    i = i + 1
+  }
+}
+
+///|
 fn RedactionVault::intern_token(
   self : RedactionVault,
   kind : @scanner.EntityKind,
@@ -239,9 +266,14 @@ fn RedactionVault::intern_token(
   match self.value_to_token.get(lookup_key) {
     Some(existing) => existing
     None => {
-      let next_id = self.counters.get_or_default(tag, 0) + 1
+      let mut next_id = self.counters.get_or_default(tag, 0) + 1
+      let mut placeholder = "<" + tag + "_" + next_id.to_string() + ">"
+      while self.reserved_literals.contains(placeholder) ||
+            self.token_to_value.contains(placeholder) {
+        next_id = next_id + 1
+        placeholder = "<" + tag + "_" + next_id.to_string() + ">"
+      }
       self.counters.set(tag, next_id)
-      let placeholder = "<" + tag + "_" + next_id.to_string() + ">"
       self.value_to_token.set(lookup_key, placeholder)
       self.token_to_value.set(placeholder, value)
       self.entries.push({
@@ -279,10 +311,11 @@ pub fn RedactionVault::redact(
   text : String,
 ) -> RedactResult {
   let findings = @scanner.scan_with_policy(text, self.policy)
+  let chars = text.iter().collect()
+  self.reserve_existing_literals(chars)
   if findings.length() == 0 {
     return { redacted_text: text, findings: [], replaced_count: 0, }
   }
-  let chars = text.iter().collect()
   let buf = StringBuilder(capacity=chars.length())
   let mut cursor = 0
   for i = 0; i < findings.length(); i = i + 1 {
@@ -306,7 +339,10 @@ pub fn RedactionVault::redact(
 
 ///|
 fn is_placeholder_tag_char(c : Char) -> Bool {
-  (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+  (c >= 'A' && c <= 'Z') ||
+  (c >= 'a' && c <= 'z') ||
+  (c >= '0' && c <= '9') ||
+  c == '_'
 }
 
 ///|
@@ -321,7 +357,8 @@ fn try_parse_placeholder_end(chars : Array[Char], start : Int32) -> Int32? {
     return None
   }
   let mut i = start + 1
-  if !(chars[i] >= 'A' && chars[i] <= 'Z') {
+  let first = chars[i]
+  if !((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')) {
     return None
   }
   while i < n && is_placeholder_tag_char(chars[i]) {
@@ -345,10 +382,7 @@ fn try_parse_placeholder_end(chars : Array[Char], start : Int32) -> Int32? {
 }
 
 ///|
-/// Restore reversible `<TAG_N>` placeholders in `text` back to their original
-/// secrets. Any `<TAG_N>` placeholder not registered in this vault is preserved
-/// unchanged and reported in `unknown_tokens` to flag LLM hallucinations.
-pub fn RedactionVault::restore(
+fn RedactionVault::restore_plain(
   self : RedactionVault,
   text : String,
 ) -> RestoreResult {
@@ -370,7 +404,9 @@ pub fn RedactionVault::restore(
             }
             None => {
               buf.write_string(token)
-              unknown.push(token)
+              if !self.reserved_literals.contains(token) {
+                unknown.push(token)
+              }
             }
           }
           i = end
@@ -383,6 +419,39 @@ pub fn RedactionVault::restore(
     i = i + 1
   }
   { restored_text: buf.to_string(), restored_count, unknown_tokens: unknown, }
+}
+
+///|
+fn looks_like_json_container(text : String) -> Bool {
+  let cs = text.iter().collect()
+  for i = 0; i < cs.length(); i = i + 1 {
+    let c = cs[i]
+    if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+      continue
+    }
+    return c == '{' || c == '['
+  }
+  false
+}
+
+///|
+/// Restore reversible `<TAG_N>` placeholders in `text` back to their original
+/// secrets. When `text` is a valid JSON object/array, string leaves are
+/// restored structurally through the JSON AST so quotes and control characters
+/// remain valid JSON. Unregistered `<TAG_N>` placeholders are preserved
+/// unchanged and reported in `unknown_tokens`.
+pub fn RedactionVault::restore(
+  self : RedactionVault,
+  text : String,
+) -> RestoreResult {
+  if looks_like_json_container(text) {
+    let indent = if text.contains("\n") { 2 } else { 0 }
+    match self.restore_json(text, indent~) {
+      Ok(res) => return res
+      Err(_) => ()
+    }
+  }
+  self.restore_plain(text)
 }
 
 ///|
@@ -426,8 +495,13 @@ pub fn RedactionVault::export_json(self : RedactionVault) -> String {
 ///|
 /// Reconstruct a `RedactionVault` (in `ReversibleToken` mode) from JSON
 /// previously produced by `export_json`.
+///
+/// Only the reversible token table and per-tag sequence counters are imported;
+/// prior audit findings are intentionally not persisted. Pass `policy` to
+/// restore any custom scanning policy used by the session.
 pub fn RedactionVault::import_json(
   json_str : String,
+  policy~ : @scanner.ScanPolicy = @scanner.ScanPolicy::default(),
 ) -> Result[RedactionVault, String] {
   let parsed : Result[Json, @json.ParseError] = Ok(@json.parse(json_str)) catch {
     e => Err(e)
@@ -442,7 +516,7 @@ pub fn RedactionVault::import_json(
   guard map.get("entries") is Some(Array(items)) else {
     return Err("missing 'entries' array")
   }
-  let vault = RedactionVault::new(mode=ReversibleToken)
+  let vault = RedactionVault::new(mode=ReversibleToken, policy~)
   for i = 0; i < items.length(); i = i + 1 {
     guard items[i] is Object(entry_obj) else {
       return Err("entry is not a JSON object")
@@ -464,8 +538,19 @@ pub fn RedactionVault::import_json(
     let lookup_key = tag + "\u0000" + original
     vault.value_to_token.set(lookup_key, placeholder)
     vault.token_to_value.set(placeholder, original)
+    // Track max sequence ID per tag so sparse imported tables never collide on next allocation.
+    let mut parsed_seq = 0
+    let pcs = placeholder.iter().collect()
+    let mut k = pcs.length() - 2
+    let mut mul = 1
+    while k >= 0 && is_ascii_digit(pcs[k]) {
+      parsed_seq = parsed_seq + (pcs[k].to_int() - '0'.to_int()) * mul
+      mul = mul * 10
+      k = k - 1
+    }
     let cur = vault.counters.get_or_default(tag, 0)
-    vault.counters.set(tag, cur + 1)
+    let next_max = if parsed_seq > cur { parsed_seq } else { cur + 1 }
+    vault.counters.set(tag, next_max)
     vault.entries.push({ placeholder, kind, original, masked_preview: preview, })
   }
   Ok(vault)

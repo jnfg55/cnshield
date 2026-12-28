@@ -90,13 +90,14 @@ pub fn RedactionVault::entries(Self) -> Array[VaultEntry]
 pub fn RedactionVault::entry_count(Self) -> Int32
 pub fn RedactionVault::export_json(Self) -> String
 pub fn RedactionVault::findings(Self) -> Array[@scanner.Finding]
-pub fn RedactionVault::import_json(String) -> Result[Self, String]
+pub fn RedactionVault::import_json(String, policy? : @scanner.ScanPolicy) -> Result[Self, String]
 pub fn RedactionVault::new(mode? : RedactMode, policy? : @scanner.ScanPolicy) -> Self
 pub fn RedactionVault::redact(Self, String) -> RedactResult
 pub fn RedactionVault::redact_json(Self, String, sensitive_keys? : Array[String], indent? : Int32) -> Result[String, String]
-pub fn RedactionVault::redact_jsonl(Self, String, sensitive_keys? : Array[String]) -> JsonlRedactResult
+pub fn RedactionVault::redact_jsonl(Self, String, sensitive_keys? : Array[String], strict? : Bool) -> JsonlRedactResult
 pub fn RedactionVault::redact_messages(Self, Array[ChatMessage]) -> ChatBatchResult
 pub fn RedactionVault::restore(Self, String) -> RestoreResult
+pub fn RedactionVault::restore_json(Self, String, indent? : Int32) -> Result[RestoreResult, String]
 pub fn RedactionVault::restore_messages(Self, Array[ChatMessage]) -> ChatRestoreResult
 
 #derive(Eq, @debug.Debug)

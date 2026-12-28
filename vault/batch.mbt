@@ -36,7 +36,8 @@ pub(all) struct JsonlRedactResult {
 }
 
 ///|
-/// Overall PIPL / data-protection severity verdict derived from accumulated findings.
+/// Overall sensitive-data risk advisory verdict derived from accumulated findings
+/// (heuristic advisory only; not a substitute for a statutory PIPL impact assessment).
 #derive(Eq, Debug)
 pub(all) enum ComplianceVerdict {
   Clean
@@ -47,10 +48,10 @@ pub(all) enum ComplianceVerdict {
 }
 
 ///|
-/// Deterministic compliance risk score and gateway allow/block decision.
+/// Deterministic sensitive-data risk advisory score and gateway allow/block decision.
 #derive(Eq, Debug)
 pub(all) struct RiskAssessment {
-  /// Weighted score clamped to `0..100`.
+  /// Weighted advisory score clamped to `0..100`.
   score : Int32
   verdict : ComplianceVerdict
   should_block : Bool
@@ -134,19 +135,31 @@ fn trim_ascii_whitespace(s : String) -> String {
 ///|
 /// Redact a newline-delimited JSONL log or dataset stream line by line.
 /// Valid JSON objects/arrays are redacted into compact single-line JSON;
-/// blank lines are preserved and malformed lines are redacted as plain text
-/// while recording their 1-based line numbers in `error_lines`.
+/// interior blank lines are preserved (a single trailing EOF newline is not
+/// double-counted as an empty line).
+/// When `strict=true` (default), malformed lines are quarantined as
+/// `{"_cnshield_error":"malformed_jsonl_line_quarantined","line":N}` so no
+/// unparsed raw text can leak; when `strict=false`, malformed lines fall back
+/// to plain-text redaction.
 pub fn RedactionVault::redact_jsonl(
   self : RedactionVault,
   jsonl : String,
   sensitive_keys~ : Array[String] = default_sensitive_keys(),
+  strict~ : Bool = true,
 ) -> JsonlRedactResult {
   let raw_lines : Array[StringView] = jsonl.split("\n").collect()
-  let out_lines : Array[String] = Array(capacity=raw_lines.length())
+  let has_trailing_nl = raw_lines.length() > 1 &&
+    raw_lines[raw_lines.length() - 1].is_empty()
+  let line_count = if has_trailing_nl {
+    raw_lines.length() - 1
+  } else {
+    raw_lines.length()
+  }
+  let out_lines : Array[String] = Array(capacity=line_count)
   let error_lines : Array[Int32] = []
   let mut processed_lines = 0
   let mut empty_lines = 0
-  for i = 0; i < raw_lines.length(); i = i + 1 {
+  for i = 0; i < line_count; i = i + 1 {
     let line = raw_lines[i].to_owned()
     let trimmed = trim_ascii_whitespace(line)
     if trimmed.is_empty() {
@@ -160,9 +173,16 @@ pub fn RedactionVault::redact_jsonl(
         out_lines.push(compact_json)
       }
       Err(_) => {
-        // Fallback to plain-text redaction so raw PII still never leaks on bad lines.
         error_lines.push(i + 1)
-        out_lines.push(self.redact(trimmed).redacted_text)
+        if strict {
+          out_lines.push(
+            "{\"_cnshield_error\":\"malformed_jsonl_line_quarantined\",\"line\":" +
+            (i + 1).to_string() +
+            "}",
+          )
+        } else {
+          out_lines.push(self.redact(trimmed).redacted_text)
+        }
       }
     }
   }
@@ -173,12 +193,18 @@ pub fn RedactionVault::redact_jsonl(
     }
     buf.write_string(out_lines[i])
   }
+  if has_trailing_nl {
+    buf.write_char('\n')
+  }
   { output: buf.to_string(), processed_lines, empty_lines, error_lines, }
 }
 
 ///|
-/// Compute a deterministic PIPL compliance risk score (`0..100`) and gateway
-/// allow/block verdict over all findings accumulated in this vault.
+/// Compute a deterministic sensitive-data risk advisory score (`0..100`) and
+/// gateway allow/block decision over all findings accumulated in this vault.
+/// `should_block` honors both individual entity severity and the aggregate
+/// verdict threshold so cumulative `Critical`/`High` verdicts never disagree
+/// with gateway blocking.
 pub fn RedactionVault::assess_risk(
   self : RedactionVault,
   block_at~ : @scanner.RiskLevel = @scanner.Critical,
@@ -198,8 +224,12 @@ pub fn RedactionVault::assess_risk(
     Low
   }
   let should_block = match block_at {
-    @scanner.Critical => s.critical_count > 0
-    @scanner.High => s.critical_count > 0 || s.high_count > 0
+    @scanner.Critical => s.critical_count > 0 || verdict == Critical
+    @scanner.High =>
+      s.critical_count > 0 ||
+      s.high_count > 0 ||
+      verdict == Critical ||
+      verdict == High
     @scanner.Medium => s.total_findings > 0
   }
   { score, verdict, should_block, summary: s, }

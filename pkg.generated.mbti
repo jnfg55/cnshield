@@ -38,7 +38,7 @@ pub fn parse_vat_invoice_code(String) -> Result[@finance.VatInvoiceCode, @financ
 
 pub fn redact_json_once(String, mode? : @vault.RedactMode) -> Result[String, String]
 
-pub fn redact_jsonl_once(String, mode? : @vault.RedactMode) -> @vault.JsonlRedactResult
+pub fn redact_jsonl_once(String, mode? : @vault.RedactMode, strict? : Bool) -> @vault.JsonlRedactResult
 
 pub fn redact_once(String, mode? : @vault.RedactMode) -> @vault.RedactResult
 

@@ -135,13 +135,15 @@ pub fn redact_json_once(
 }
 
 ///|
-/// Convenience one-shot JSONL stream redaction helper.
+/// Convenience one-shot JSONL stream redaction helper (quarantines malformed
+/// lines by default when `strict=true`).
 pub fn redact_jsonl_once(
   jsonl : String,
   mode~ : @vault.RedactMode = @vault.PartialMask,
+  strict~ : Bool = true,
 ) -> @vault.JsonlRedactResult {
   let v = @vault.RedactionVault::new(mode~)
-  v.redact_jsonl(jsonl)
+  v.redact_jsonl(jsonl, strict~)
 }
 
 ///|

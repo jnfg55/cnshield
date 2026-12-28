@@ -153,23 +153,78 @@ test "multi-turn chat transcript batch redaction and hallucination-checked resto
 }
 
 ///|
-test "JSONL stream redactor handles valid records, blank lines, and malformed fallback" {
+test "JSONL stream redactor quarantines bad lines in strict mode and supports lenient fallback" {
   let vault = @vault.RedactionVault::new(mode=@vault.PartialMask)
   let stream = "{\"user\":\"11010519491231002X\",\"api_key\":\"live-secret-999\"}\n" +
     "\n" +
     "{\"phone\":\"13812345678\",\"ok\":true}\n" +
     "not-json phone=13900139000"
-  let res = vault.redact_jsonl(stream)
-  assert_eq(res.processed_lines, 2)
-  assert_eq(res.empty_lines, 1)
-  assert_eq(res.error_lines, [4])
-  assert_false(res.output.contains("11010519491231002X"))
-  assert_false(res.output.contains("live-secret-999"))
-  assert_false(res.output.contains("13812345678"))
-  assert_false(res.output.contains("13900139000"))
-  assert_true(res.output.contains("110105********002X"))
-  assert_true(res.output.contains("138****5678"))
-  assert_true(res.output.contains("139****9000"))
+  let strict_res = vault.redact_jsonl(stream)
+  assert_eq(strict_res.processed_lines, 2)
+  assert_eq(strict_res.empty_lines, 1)
+  assert_eq(strict_res.error_lines, [4])
+  assert_false(strict_res.output.contains("11010519491231002X"))
+  assert_false(strict_res.output.contains("live-secret-999"))
+  assert_false(strict_res.output.contains("13812345678"))
+  assert_false(strict_res.output.contains("not-json"))
+  assert_false(strict_res.output.contains("13900139000"))
+  assert_true(strict_res.output.contains("malformed_jsonl_line_quarantined"))
+  let lenient_res = vault.redact_jsonl(stream, strict=false)
+  assert_eq(lenient_res.error_lines, [4])
+  assert_false(lenient_res.output.contains("13900139000"))
+  assert_true(lenient_res.output.contains("139****9000"))
+}
+
+///|
+test "JSON escaped quote round-trip, literal placeholder isolation, custom tag, sensitive containers, zero key leak" {
+  // JSON restore preserves escaped quotes cleanly
+  let v1 = @vault.RedactionVault::new()
+  let raw_json = "{\"token\":\"样例\\\"甲\"}"
+  let red_json = v1.redact_json(raw_json, indent=0).unwrap()
+  let rest_json = v1.restore(red_json)
+  assert_eq(rest_json.restored_text, raw_json)
+  assert_true(@json.valid(rest_json.restored_text))
+  // Literal placeholder collision protection
+  let v2 = @vault.RedactionVault::new()
+  let lit_text = "格式示例 <EMAIL_1>，测试邮箱 qa@example.org"
+  assert_eq(
+    v2.restore(v2.redact(lit_text).redacted_text).restored_text,
+    lit_text,
+  )
+  // Custom lowercase tag round-trip
+  let pol : @scanner.ScanPolicy = {
+    ..@scanner.ScanPolicy::default(),
+    custom_rules: [
+      { tag: "order", prefix: "ORD-", min_body_len: 3, max_body_len: 6, },
+    ],
+  }
+  let v3 = @vault.RedactionVault::new(policy=pol)
+  assert_eq(
+    v3.restore(v3.redact("订单 ORD-123").redacted_text).restored_text,
+    "订单 ORD-123",
+  )
+  // Symmetric case-insensitive sensitive keys + numeric/container values + zero dynamic key leak
+  let v4 = @vault.RedactionVault::new(mode=@vault.CategoryTag)
+  let c1 = v4
+    .redact_json("{\"note\":\"示例\",\"token_count\":5}", sensitive_keys=[
+      "NOTE",
+    ])
+    .unwrap()
+  assert_false(c1.contains("示例"))
+  assert_true(c1.contains("5"))
+  let c2 = v4
+    .redact_json("{\"note\":123,\"note_arr\":[\"样例甲\"]}", sensitive_keys=[
+      "note",
+    ])
+    .unwrap()
+  assert_false(c2.contains("123"))
+  assert_false(c2.contains("样例甲"))
+  let v5 = @vault.RedactionVault::new(mode=@vault.CategoryTag)
+  let _ = v5
+    .redact_json("{\"note_样例甲\":\"乙\"}", sensitive_keys=["note"])
+    .unwrap()
+  assert_false(v5.audit_json().contains("样例甲"))
+  assert_false(v5.audit_markdown().contains("样例甲"))
 }
 
 ///|
