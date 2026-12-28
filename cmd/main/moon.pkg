@@ -1,8 +1,10 @@
 import {
+  "moonbitlang/core/env",
   "jnfg55/cnshield",
   "jnfg55/cnshield/cnid",
   "jnfg55/cnshield/uscc",
   "jnfg55/cnshield/finance",
+  "jnfg55/cnshield/scanner",
   "jnfg55/cnshield/vault",
 }
 

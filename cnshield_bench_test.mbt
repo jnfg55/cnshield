@@ -18,12 +18,13 @@ test "bench: RMB uppercase round-trip" (b : @bench.T) {
 }
 
 ///|
-test "bench: scanner full 12-category mixed Chinese enterprise prompt" (
+test "bench: scanner all 11 built-in categories mixed Chinese enterprise prompt" (
   b : @bench.T,
 ) {
-  let prompt = "报销审批单：员工身份证11010519491231002X，手机13812345678，邮箱ops@example.cn，" +
-    "企业税号91440300708461136T，数电票26442000000123456789，车牌粤B·12345，" +
-    "调试密钥sk-proj-demo1234567890ABCDEF9876，内网10.16.8.24。"
+  let prompt = "报销审批单：员工身份证11010519491231002X，企业税号91440300708461136T，" +
+    "打款卡3782 822463 10005，数电票2444 2000 0001 2345 6789，手机138 1234 5678，" +
+    "座机021-58881234，车牌豫AE12345，邮箱ops@example.cn，内网10.16.8.24，" +
+    "令牌eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.sig12345678，密钥sk-proj-demo1234567890ABCDEF9876。"
   b.bench(name="scan_enterprise_prompt", fn() { b.keep(@cnshield.scan(prompt)) })
 }
 

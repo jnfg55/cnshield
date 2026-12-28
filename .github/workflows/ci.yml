@@ -36,10 +36,18 @@ jobs:
         run: moon version --all
 
       - name: Check with warnings denied
-        run: moon check --deny-warn
+        run: |
+          moon check --deny-warn
+          moon check --target native --deny-warn
 
       - name: Verify formatting
         run: moon fmt --check
+
+      - name: Build artifacts across targets
+        run: |
+          moon build --target wasm
+          moon build --target wasm-gc
+          moon build --target js
 
       - name: Run test suite across targets
         run: |
@@ -47,8 +55,10 @@ jobs:
           moon test --target wasm-gc
           moon test --target js
 
-      - name: Run CLI demo
-        run: moon run cmd/main
+      - name: Run CLI demo (built-in scenarios and custom text input)
+        run: |
+          moon run cmd/main
+          moon run cmd/main -- --text "订单号 2026122800001001，数电票 2444 2000 0001 2345 6789，手机 138 1234 5678，车牌 豫AE12345"
 
       - name: Verify Wasm release benchmarks
         run: moon bench --target wasm --release --build-only

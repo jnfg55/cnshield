@@ -651,7 +651,10 @@ fn try_scan_cn_mobile(
     }
   }
   // Variant 3: 13812345678, 138-1234-5678, or 138 1234 5678
-  if chars[start] == '1' && left_boundary_ok(chars, start) {
+  // Reject bare `+1...` (non-+86 international prefix) so `+13812345678` is never misread as CN mobile.
+  if chars[start] == '1' &&
+    left_boundary_ok(chars, start) &&
+    !(start > 0 && chars[start - 1] == '+') {
     // Plain 11 digits
     if start + 11 <= n && right_boundary_ok(chars, start + 11) {
       let raw = String::from_array(chars[start:start + 11])

@@ -25,7 +25,7 @@ test "facade integrates validation, scanning, redaction, and restoration" {
 }
 
 ///|
-test "exhaustive RMB round-trip across 200 structured amounts" {
+test "structured RMB round-trip across 319 positive, zero, negative, and Int64 extreme amounts" {
   let bases : Array[Int64] = [
     0L, 1L, 7L, 10L, 19L, 100L, 105L, 110L, 1000L, 1005L, 1050L, 10000L, 10001L,
     10010L, 10100L, 100000L, 1000000L, 10000000L, 100000000L, 1000000000L,
@@ -45,6 +45,15 @@ test "exhaustive RMB round-trip across 200 structured amounts" {
       }
     }
   }
+  let min_val = -9223372036854775807L - 1L
+  assert_eq(
+    @cnshield.upper_to_cents(@cnshield.rmb_to_upper(min_val)),
+    Ok(min_val),
+  )
+  assert_eq(
+    @cnshield.upper_to_cents(@cnshield.rmb_to_upper(9223372036854775807L)),
+    Ok(9223372036854775807L),
+  )
 }
 
 ///|
@@ -108,4 +117,53 @@ test "end-to-end 20-digit e-invoice auto-scan, reversible token restore, and mas
   )
   let masked = @cnshield.redact_once("数电票26442000000123456789")
   assert_eq(masked.redacted_text, "数电票264420**********6789")
+}
+
+///|
+test "evaluation harness: 11-category recall, negative-order FP suppression, and 100% lossless round-trip" {
+  let corpus = "报销复核：身份11010519491231002X，国企税号91100000100003962T，" +
+    "卡号3782 822463 10005，数电票2444 2000 0001 2345 6789，手机138 1234 5678，" +
+    "固话021-58881234，车牌豫AE12345，邮箱_qa@example.org，IP 192.0.2.1.，" +
+    "JWT eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.sig12345678，" +
+    "密钥sk-proj-demo1234567890ABCDEF9876。"
+  let findings = @cnshield.scan(corpus)
+  assert_eq(findings.length(), 11)
+  let vault = @cnshield.new_vault(mode=@vault.ReversibleToken)
+  let red = vault.redact(corpus)
+  assert_eq(red.replaced_count, 11)
+  assert_eq(vault.restore(red.redacted_text).restored_text, corpus)
+
+  // Negative controls: malformed strings must yield 0 findings
+  for
+    bad in [
+      "0000000000000000", "a..b@example.org", "1.2.3.4.5", "京ABCDEF", "+13812345678",
+    ] {
+    assert_eq(@cnshield.scan(bad).length(), 0)
+  }
+  assert_false(@cnshield.is_valid_id("110000200001010019"))
+  assert_false(
+    @cnshield.scan("110000200001010019").any(fn(f) {
+      f.kind == @scanner.CnResidentId
+    }),
+  )
+
+  // Date-prefixed synthetic order numbers: 0/1000 Verified bank card & 0/1000 Verified e-invoice FPs
+  let mut verified_card_fps = 0
+  let mut verified_invoice_fps = 0
+  for i = 1000; i < 2000; i = i + 1 {
+    let ord16 = "订单号 202612280000" + i.to_string()
+    let ord20 = "订单号 2612280000000000" + i.to_string()
+    if @cnshield.scan(ord16).any(fn(f) {
+        f.kind == @scanner.BankCard && f.confidence == @scanner.Verified
+      }) {
+      verified_card_fps = verified_card_fps + 1
+    }
+    if @cnshield.scan(ord20).any(fn(f) {
+        f.kind == @scanner.CnDigitalInvoice && f.confidence == @scanner.Verified
+      }) {
+      verified_invoice_fps = verified_invoice_fps + 1
+    }
+  }
+  assert_eq(verified_card_fps, 0)
+  assert_eq(verified_invoice_fps, 0)
 }
